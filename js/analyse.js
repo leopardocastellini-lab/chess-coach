@@ -1,7 +1,7 @@
 // Runs the searches for one position (threat, best moves, tempting bad moves) and for a whole game.
 import { Chess } from '../vendor/chess.js';
 import { scoreValue, flipScore, winChance } from './engine.js';
-import { VALUE, other, passFen, inDanger, winnable, exchange, playLine, outcome, uciMove } from './rules.js';
+import { VALUE, other, passFen, inDanger, winnable, exchange, playLine, outcome, handsOver, uciMove } from './rules.js';
 import { explainMove, explainBad, moveWords } from './explain.js';
 
 /** What the side NOT to move would like to do if it could move now. null if in check or nothing serious. */
@@ -36,7 +36,7 @@ export async function findThreat(engine, fen, currentScore, you, signal, { depth
  * Full look at one position. `onStage(partial)` is called as results come in.
  * played: the move played in the game (uci) or null. prev: the move that led here.
  */
-export async function analysePosition(engine, { fen, you, played = null, prev = null, signal = null, onStage = () => {} }) {
+export async function analysePosition(engine, { fen, you, played = null, prev = null, signal = null, onStage = () => {}, traps = true }) {
   const chess = new Chess(fen);
   const me = fen.split(' ')[1];
   const res = { fen, you, toMove: me, yourTurn: me === you, inCheck: chess.inCheck(), done: false };
@@ -73,6 +73,8 @@ export async function analysePosition(engine, { fen, you, played = null, prev = 
   res.alts = [];
   for (const t of top.slice(1)) {
     if (!isGood(top[0].score, t.score)) continue;
+    const line = playLine(fen, t.pv);
+    if (judge(top[0].score, t.score, res.best.out, { gain: outcome(line).gain, hangs: handsOver(line) })) continue; // gives something away
     const a = await full(t);
     a.compare = compareWords(top[0].score, t.score);
     res.alts.push(a);
@@ -88,6 +90,8 @@ export async function analysePosition(engine, { fen, you, played = null, prev = 
 
   // 4. The game move
   if (played) { res.played = await reviewMove(engine, res, played, { prev, signal }); onStage(res); }
+
+  if (!traps) { res.done = true; onStage(res); return res; }
 
   // 5. Tempting moves that don't work: captures, checks and attacks a person would look at first
   const wide = await engine.search({ fen, depth: 8, movetime: 900, multipv: legal.length, signal });
@@ -147,6 +151,17 @@ export async function reviewMove(engine, res, uci, { prev = null, signal = null 
   if (label) return { ...b, label };
   const x = await lookGood(engine, res, { score: b.score, pv: b.line.map((m) => m.uci) }, { prev, signal });
   return { ...x, label: 'good', compare: compareWords(res.best.score, b.score) };
+}
+
+/**
+ * Verdict on a move in a puzzle, where the best line is already known.
+ * → { label: 'best' | 'good' | 'slip' | 'mistake' | 'blunder', text or reasons, … }
+ */
+export async function judgeAttempt(engine, { fen, you, uci, solution, prev = null, signal = null }) {
+  const [top] = await engine.search({ fen, depth: 13, movetime: 600, signal });
+  const threat = await findThreat(engine, fen, top.score, you, signal, { depth: 10, movetime: 300 });
+  const best = { ...explainMove({ fen, pv: solution, score: top.score, you, prev, threat }), score: top.score };
+  return reviewMove(engine, { fen, you, threat, best, alts: [] }, uci, { prev, signal });
 }
 
 /** If the opponent passed after this move, what would the mover do? Only counts if it's a new possibility. */
@@ -211,7 +226,7 @@ export function judge(best, s, bestOut = null, b = null) {
   const cpDrop = scoreValue(best) - scoreValue(s);
   const lost = b?.gain !== undefined ? -b.gain + Math.min(0, bestOut?.gain ?? 0) : 0;
   if (d >= 15 || (lost >= 5 && cpDrop >= 250)) return 'blunder';
-  if (d >= 10 || (lost >= 2.5 && cpDrop >= 120)) return 'mistake';
+  if (d >= 10 || (lost >= 2.5 && cpDrop >= 60) || ((b?.hangs ?? 0) >= 2.5 && cpDrop >= 120)) return 'mistake';
   if (d >= 5) return 'slip';
   return null;
 }
@@ -247,7 +262,7 @@ function judgePlayed(move, before, after) {
   const s = flipScore(after.score);
   const bestOut = outcome(playLine(move.before, before.pv));
   const line = playLine(move.before, [move.uci, ...after.pv]);
-  return judge(before.score, s, bestOut, { gain: outcome(line).gain }) || 'good';
+  return judge(before.score, s, bestOut, { gain: outcome(line).gain, hangs: handsOver(line) }) || 'good';
 }
 
 export { moveWords };

@@ -15,7 +15,7 @@ Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.Comm
 
 if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
 New-Item -ItemType Directory $dest -Force | Out-Null
-foreach ($item in 'ChessCoach.exe', 'server.js', 'package.json', 'index.html', 'manifest.webmanifest', 'css', 'js', 'vendor', 'icons') { Copy-Item (Join-Path $src $item) $dest -Recurse -Force }
+foreach ($item in 'ChessCoach.exe', 'server.js', 'package.json', 'index.html', 'manifest.webmanifest', 'css', 'data', 'js', 'vendor', 'icons') { Copy-Item (Join-Path $src $item) $dest -Recurse -Force }
 Write-Host "Copied app to $dest"
 
 $classes = 'HKCU:\Software\Classes'

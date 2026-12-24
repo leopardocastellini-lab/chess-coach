@@ -4,7 +4,7 @@
 import { Chess } from '../vendor/chess.js';
 import {
   VALUE, NAME, other, uciMove, passFen, exchange, winnable, inDanger, material, countPieces, rays, pieces, xy,
-  playLine, outcome, tradeWords,
+  playLine, outcome, tradeWords, handsOver,
 } from './rules.js';
 
 const HOME = { w: { n: ['b1', 'g1'], b: ['c1', 'f1'] }, b: { n: ['b8', 'g8'], b: ['c8', 'f8'] } };
@@ -43,12 +43,13 @@ export function standing(s, who) {
  * ctx: { fen, pv: [uci…] (starts with the move), score (for the mover), you: 'w'|'b',
  *        prev: move that led to fen (optional), threat: analysed threat against the mover (optional),
  *        follow: what the mover would do next if the opponent passed (optional),
+ *        complete: pv is a puzzle's full solution (optional),
  *        guarded: square of a piece that can be taken, but where taking doesn't pay (optional),
  *        meets: what happens if the opponent carries out their threat anyway (optional) }
  * → { move, words, line, out, reasons: [{ kind, text }], concrete }
  */
 export function explainMove(ctx) {
-  const { fen, pv, score, you, prev = null, threat = null, follow = null, meets = null, isBest = true, guarded = null } = ctx;
+  const { fen, pv, score, you, prev = null, threat = null, follow = null, meets = null, isBest = true, guarded = null, complete = false } = ctx;
   const line = playLine(fen, pv);
   const mv = line[0];
   const me = mv.color, opp = other(me), isYou = me === you;
@@ -56,7 +57,7 @@ export function explainMove(ctx) {
   const S = isYou ? 'you' : 'they', O = isYou ? 'they' : 'you', Oobj = isYou ? 'them' : 'you';
   const after = new Chess(mv.after);
   const before = new Chess(fen);
-  const out = outcome(line);
+  const out = outcome(line, complete);
   const trade = tradeWords(out.won, out.lost);
   const r = [];
   const add = (kind, text, weight) => r.push({ kind, text, weight });
@@ -118,10 +119,13 @@ export function explainMove(ctx) {
   const lineTakes = (sqs) => [line[2], line[4]].some((m) => m && m.captured && sqs.includes(m.to));
   const attackedByMover = (type) => pieces(after, opp).filter((p) => (type ? p.type === type : true) && after.attackers(p.square, me).includes(mv.to));
   if (mover && mover.type !== 'k' || mover?.type === 'k') {
-    const targets = attackedByMover().filter((p) => p.type === 'k' || VALUE[p.type] > VALUE[mover.type] || (!after.attackers(p.square, opp).length && (p.type !== 'p')));
-    if (targets.length >= 2 && safe && out.gain >= 2 && lineTakes(targets.map((t) => t.square))) {
+    const targets = attackedByMover().filter((p) => p.type === 'k' || VALUE[p.type] > VALUE[mover.type] || (!after.attackers(p.square, opp).length && (p.type !== 'p')) || (p.type !== 'p' && line[2]?.captured && line[2].to === p.square));
+    // Even if the piece can be taken, it's still a fork when the line shows it wins something anyway
+    const anyway = !safe && line[1]?.to === mv.to && line[1].captured;
+    if (targets.length >= 2 && (safe || anyway) && out.gain >= 2 && lineTakes(targets.map((t) => t.square))) {
       const names = targets.sort((a, b) => (b.type === 'k') - (a.type === 'k') || VALUE[b.type] - VALUE[a.type]).slice(0, 3).map((t) => `${NAME[t.type]}${t.type === 'k' ? '' : ` on ${t.square}`}`);
-      add('fork', `It attacks ${their} ${names.slice(0, -1).join(', ')} and ${names.at(-1)} at the same time (a fork), and ${O} can't save everything.`, 84);
+      add('fork', `It attacks ${their} ${names.slice(0, -1).join(', ')} and ${names.at(-1)} at the same time (a fork)${anyway ? `. If ${O} take the ${NAME[mover.type]}, ${S} still come out ahead.` : `, and ${O} can't save everything.`}`, 84);
+      if (anyway) r.splice(0, r.length, ...r.filter((x) => x.kind !== 'sacrifice'));
       materialSaid = materialSaid || false;
     }
   }
@@ -225,7 +229,7 @@ export function explainMove(ctx) {
   if (mv.piece === 'k' && endgame && !before.inCheck() && !mv.captured && !mv.san.startsWith('O-O') && centreDistance(mv.to) < centreDistance(mv.from)) {
     add('king-active', 'With few pieces left the king is a strong piece, and this brings it closer to the action.', 51);
   }
-  if (checked && !r.some((x) => ['mate', 'fork', 'skewer', 'discovered'].includes(x.kind))) add('check', `It gives check, so ${O} have to deal with that first.`, 48);
+  if (checked && !r.some((x) => ['mate', 'fork', 'skewer', 'discovered'].includes(x.kind) || x.text.includes('gives check first'))) add('check', `It gives check, so ${O} have to deal with that first.`, 48);
 
   if (doomed) add('doomed', `Nothing stops checkmate here${score.mate < -1 ? '; this makes it take longest' : ''}.`, 97);
   if (!mv.captured && !checked) {
@@ -258,12 +262,13 @@ export function explainBad({ fen, uci, scoreAfter, reply, best, threat, you }) {
   const isYou = mv.color === you;
   const O = isYou ? 'they' : 'you', S = isYou ? 'you' : 'they';
   const can = O === 'they' ? 'they' : 'you';
-  const base = { move: mv, words: moveWords(mv), line };
+  const base = { move: mv, words: moveWords(mv), line, ignored: false };
   if (!reply.pv.length) return { ...base, text: new Chess(mv.after).isStalemate() ? `It's stalemate, so the game ends in a draw.` : '', reply: null };
 
   const answer = explainMove({ fen: mv.after, pv: reply.pv, score: reply.score, you, prev: mv });
   const san = answer.move.san;
   const sameThreat = threat && threat.move.uci === answer.move.uci;
+  base.ignored = Boolean(sameThreat);
   const lead = sameThreat ? `It doesn't deal with the threat: ${can} play ${san}.` : `${cap(can)} answer ${san}.`;
   if (scoreAfter.mate < 0 || reply.score.mate > 0) {
     if (san.endsWith('#')) return { ...base, reply: answer, kind: 'mate', text: `It allows checkmate at once: ${san}.` };
@@ -277,12 +282,15 @@ export function explainBad({ fen, uci, scoreAfter, reply, best, threat, you }) {
   const main = answer.reasons.find((x) => ['free', 'winning-trade', 'fork', 'skewer', 'discovered', 'recapture', 'wins', 'promotion', 'threat', 'sacrifice'].includes(x.kind));
   const outAll = outcome(line);
   const net = tradeWords(outAll.lost, outAll.won);
+  const hangs = handsOver(line);
+  Object.assign(base, { gain: outAll.gain, hangs });
+  if (hangs >= 2 && outAll.gain > -1) return { ...base, reply: answer, kind: 'loses', text: `${lead} ${(main || answer.reasons[0]).text}` };
   if (outAll.gain <= -1 && (outAll.theirPromo || (net.won && net.net >= 1))) {
     const cost = outAll.theirPromo ? `${isYou ? 'Their' : 'Your'} pawn gets through and becomes a queen.`
       : `${cap(S)} end up losing ${net.won}${net.lost ? ` for ${net.lost}` : ''}.`;
     const useful = main && !['wins', 'recapture', 'sacrifice'].includes(main.kind) ? ` ${main.text}` : '';
     const enough = main && ['free', 'winning-trade'].includes(main.kind); // the capture itself is the point; a long tally only confuses
-    return { ...base, reply: answer, kind: 'loses', gain: outAll.gain, text: enough ? `${lead}${useful}` : `${lead}${useful} ${cost}` };
+    return { ...base, reply: answer, kind: 'loses', text: enough ? `${lead}${useful}` : `${lead}${useful} ${cost}` };
   }
   if (best && (best.out.gain - outAll.gain >= 2 || best.score?.mate > 0) && best.move.uci !== uci && (best.score?.mate > 0 || best.out.gain >= 2)) {
     const gain = tradeWords(best.out.won, best.out.lost), top = best.reasons[0].kind, took = NAME[best.move.captured];

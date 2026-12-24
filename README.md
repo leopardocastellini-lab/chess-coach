@@ -4,6 +4,13 @@ Learn from your finished chess games. For every position it shows what your oppo
 
 **On a phone:** https://leopardocastellini-lab.github.io/chess-coach/
 
+## Learning from it
+- **Guess first:** at your costly moves, and in positions from a screenshot, it first asks what they threaten and what you would play. Wrong answers get a reason and another try. The switch at the top of the coach turns this off.
+- **Practice, your own mistakes:** costly moves are saved by themselves and come back as puzzles after 1, 3, 7, 21 and 60 days. A wrong answer brings one back the next day.
+- **Practice, skills:** six short lessons in the order coaches teach them (piece safety, threats, checkmates, tactics, openings, endgames), each with about 300 puzzles at your level. A missed puzzle returns after two days.
+
+Practice is kept in the browser of each device, so the PC and the phone don't share it. On an iPhone, add the app to the Home Screen: Safari can clear the data of websites you haven't opened for a while.
+
 ## On an iPhone
 1. Open the address above in Safari, tap *Share*, then *Add to Home Screen*. It then opens like an app and works without internet.
 2. Take a screenshot of the board. In the app, tap **Read a screenshot** and choose it. Or tap *Copy and Delete* on the screenshot, then **Paste a screenshot or game**.
@@ -39,6 +46,8 @@ Needs [Node.js](https://nodejs.org) and Edge or Chrome.
 | `js/scan-worker.js`, `js/net.js` | Finds the board in a screenshot and reads the pieces |
 | `js/check.js` | The screen where you check and fix what was read |
 | `js/main.js`, `js/board.js` | The main screen |
+| `js/practice.js`, `js/deck.js`, `js/skills.js` | Practice screens; when things come back and puzzle levels; lessons and sorting mistakes by skill |
+| `data/puzzles.json`, `tools/puzzles.py` | The puzzles, and how they were picked |
 | `sw.js`, `tools/stamp.js` | The offline copy on phones, and its version number |
 
 The threat comes from asking the engine: "if you passed, what would they play?"
@@ -52,4 +61,4 @@ After any change run `npm run stamp`, then `npm test`. The phone version is serv
 - "With best play" lines come from a few seconds of search by the small Stockfish. That is far stronger than a person, but not perfect.
 
 ## Credits and licences
-[Stockfish.js 19](https://github.com/nmrugg/stockfish.js) (GPL-3.0), [chess.js](https://github.com/jhlywa/chess.js) (BSD-2-Clause), [fenshot 0.1.6](https://github.com/scoriiu/fenshot) for reading boards (MIT, with parts from tensorflow_chessbot, MIT), and the *cburnett* piece set by Colin M.L. Burnett (GPLv2+), from [Lichess](https://github.com/lichess-org/lila). Because it includes Stockfish, the app as a whole is GPL-3.0 (see `LICENSE`). Stockfish's source is at the link above, version 19.0.1.
+[Stockfish.js 19](https://github.com/nmrugg/stockfish.js) (GPL-3.0), [chess.js](https://github.com/jhlywa/chess.js) (BSD-2-Clause), [fenshot 0.1.6](https://github.com/scoriiu/fenshot) for reading boards (MIT, with parts from tensorflow_chessbot, MIT), puzzles from the [Lichess database](https://database.lichess.org/#puzzles) (CC0), and the *cburnett* piece set by Colin M.L. Burnett (GPLv2+), from [Lichess](https://github.com/lichess-org/lila). Because it includes Stockfish, the app as a whole is GPL-3.0 (see `LICENSE`). Stockfish's source is at the link above, version 19.0.1.

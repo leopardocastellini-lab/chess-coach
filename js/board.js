@@ -100,6 +100,8 @@ export class Board {
     if (e.button || e.target.closest('.promo')) return;
     this.el.querySelector('.promo')?.remove();
     const sq = this._at(e); if (!sq) return;
+    if (this.onTap) { this.onTap(sq); return; } // answering a question by pointing at a square
+    if (this.locked) return;
     if (this.selected && this.targets.some((m) => m.to === sq)) { this._try(sq); return; }
     const p = this.pieces.get(sq);
     if (!p || p.id[0] !== this.fen.split(' ')[1]) { this._select(null); return; }

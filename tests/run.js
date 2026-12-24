@@ -4,13 +4,15 @@ import { Chess } from '../vendor/chess.js';
 import { splitGames, parseGame, readInput } from '../js/pgn.js';
 import { exchange, winnable, inDanger, outcome, playLine, tradeWords, passFen } from '../js/rules.js';
 import { explainMove, explainBad, moveWords, standing } from '../js/explain.js';
-import { analysePosition, scanGame, judge, isGood } from '../js/analyse.js';
+import { analysePosition, scanGame, judge, isGood, judgeAttempt } from '../js/analyse.js';
 import { winChance } from '../js/engine.js';
 import { nodeEngine } from './node-engine.js';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { loadNet } from '../js/net.js';
 import { scanPixels } from '../js/scan-worker.js';
+import { deck, levels, nextPuzzle, gradePuzzle, addDays } from '../js/deck.js';
+import { SKILLS, skillFor } from '../js/skills.js';
 
 let ok = 0, failed = 0;
 const test = async (name, fn) => { try { await fn(); ok++; } catch (e) { failed++; console.log(`FAIL  ${name}\n      ${e.message.split('\n').slice(0, 6).join('\n      ')}`); } };
@@ -48,6 +50,9 @@ await test('a line is not judged halfway through a trade', () => {
 await test('back-rank mate', () => has(ex('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1', 'd1d8', { score: { mate: 1 } }), 'mate'));
 await test('free piece', () => { const x = ex('4k3/8/8/3n4/8/8/8/3RK3 w - - 0 1', 'd1d5 e8e7'); has(x, 'free'); assert.match(x.reasons[0].text, /knight on d5 for free/); });
 await test('knight fork', () => has(ex('r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1', 'd5c7 e8d7 c7a8'), 'fork'));
+await test('a fork that can be taken but still wins is called a fork', () => {
+  const x = ex('4r1k1/ppN2pp1/7p/4n3/8/7P/PPP2PP1/4R1K1 b - - 0 1', 'e5f3 g2f3 e8e1', { you: 'b', complete: true }); has(x, 'fork'); hasNot(x, 'sacrifice'); assert.match(x.reasons[0].text, /If they take the knight, you still come out ahead/);
+});
 await test('no fork if the knight can just be taken', () => hasNot(ex('r2qk3/8/8/3N4/8/8/8/4K3 w - - 0 1', 'd5c7 d8c7'), 'fork'));
 await test('pin against the king', () => has(ex('4k3/8/2n5/8/8/8/8/4KB2 w - - 0 1', 'f1b5'), 'pin'));
 await test('no pin on a line that was already pinned', () => hasNot(ex('4k3/8/2n5/8/B7/8/8/4K3 w - - 0 1', 'a4b5'), 'pin'));
@@ -72,6 +77,10 @@ await test('bad move: allows mate', () => {
   const b = explainBad({ fen: '3r2k1/8/8/8/8/8/R4PPP/6K1 w - - 0 1', uci: 'a2a7', scoreAfter: { mate: -1 }, reply: { pv: ['d8d1'], score: { mate: 1 } }, best: null, threat: null, you: 'w' });
   assert.match(b.text, /allows checkmate at once: Rd1#/);
 });
+await test('a piece given away counts even if the line wins some of it back later', () => {
+  const b = explainBad({ fen: '3b1k1r/p1p3qp/4Bp2/3N4/4Q1n1/5N2/PPP2PPP/R1B1K2R w KQ - 6 17', uci: 'e6d7', scoreAfter: { cp: 1800 }, reply: { pv: ['g7d7', 'e4g4', 'h7h5'], score: { cp: -1800 } }, best: null, threat: null, you: 'w' });
+  assert.equal(b.kind, 'loses'); assert.equal(b.hangs, 3); assert.equal(judge({ cp: 2700 }, { cp: 1800 }, { gain: 3 }, b), 'mistake');
+});
 await test('move in words', () => assert.equal(moveWords(playLine('4k3/8/8/3n4/8/8/8/3RK3 w - - 0 1', ['d1d5'])[0]), 'Rook takes knight on d5'));
 await test('standing in words', () => { assert.equal(standing({ cp: 20 }, 'you'), 'The game is about even'); assert.equal(standing({ cp: -900 }, 'you'), 'You are completely lost'); });
 await test('giving away a piece counts even when far ahead', () => assert.equal(judge({ cp: 2600 }, { cp: 2000 }, { gain: 0 }, { gain: -3 }), 'mistake'));
@@ -91,8 +100,47 @@ await test('screenshot: no board, no answer', async () => {
   assert.equal(await scanPixels(new Uint8ClampedArray(300 * 300 * 4).fill(200), 300, 300, loadNet(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))), null);
 });
 
+// ---- Practice: when things come back
+await test('days are added across months', () => { assert.equal(addDays('2026-12-30', 3), '2027-01-02'); assert.equal(addDays('2027-02-27', 3), '2027-03-02'); });
+await test('a mistake comes back after 1, 3, 7, 21 and 60 days, then is learned', () => {
+  deck.syncGame('g1', [{ ply: 32, fen: 'x', uci: 'e6d7' }], '2026-12-24');
+  let day = '2026-12-24'; const gaps = [];
+  for (let i = 0; i < 5; i++) { const c = deck.get('g1|32'); assert.equal(c.learned, undefined); gaps.push(c.due); assert.equal(deck.due(addDays(c.due, -1)).length, 0); day = c.due; assert.equal(deck.due(day).length, 1); deck.grade(c.id, true, day); }
+  assert.deepEqual(gaps, ['2026-12-25', '2026-12-28', '2027-01-04', '2027-01-25', '2027-03-26']); assert.equal(deck.get('g1|32').learned, true); assert.equal(deck.due('2030-01-01').length, 0);
+});
+await test('a wrong answer brings it back tomorrow; early practice does not skip ahead', () => {
+  deck.syncGame('g2', [{ ply: 4, fen: 'x' }], '2026-12-24'); deck.grade('g2|4', true, '2026-12-24'); assert.equal(deck.get('g2|4').step, 0);
+  deck.grade('g2|4', true, '2026-12-25'); assert.equal(deck.get('g2|4').due, '2026-12-28'); deck.grade('g2|4', false, '2026-12-26'); assert.equal(deck.get('g2|4').due, '2026-12-27'); assert.equal(deck.get('g2|4').step, 0);
+});
+await test('opening a game twice keeps progress, switching sides swaps the cards, removed cards stay away', () => {
+  deck.syncGame('g3', [{ ply: 2 }, { ply: 6 }], '2026-12-24'); deck.grade('g3|2', true, '2026-12-25');
+  assert.equal(deck.syncGame('g3', [{ ply: 2 }, { ply: 6 }], '2026-12-26'), 0); assert.equal(deck.get('g3|2').step, 1);
+  deck.remove('g3|6'); assert.equal(deck.syncGame('g3', [{ ply: 2 }, { ply: 6 }], '2026-12-26'), 0); assert.equal(deck.get('g3|6'), null);
+  deck.syncGame('g3', [{ ply: 3 }], '2026-12-26'); assert.equal(deck.get('g3|2'), null); assert.ok(deck.get('g3|3')); assert.ok(deck.get('g2|4'));
+});
+await test('puzzle level goes up and down, missed ones return, hints change nothing', () => {
+  const list = JSON.parse(readFileSync(new URL('../data/puzzles.json', import.meta.url), 'utf8')).safety; let st = levels.get('safety');
+  assert.equal(st.level, 700);
+  const { puzzle } = nextPuzzle(list, st, '2026-12-24', () => 0.5); assert.ok(Math.abs(puzzle[3] - 660) < 60, `rating ${puzzle[3]}`);
+  const up = gradePuzzle(st, puzzle, true, { today: '2026-12-24' }), down = gradePuzzle(st, puzzle, false, { today: '2026-12-24' });
+  assert.ok(up.level > 700 && down.level < 700); assert.equal(gradePuzzle(st, puzzle, true, { hinted: true }).level, 700);
+  assert.equal(nextPuzzle(list, down, '2026-12-25').puzzle[0] === puzzle[0], false); assert.deepEqual(nextPuzzle(list, down, '2026-12-26'), { puzzle, repeat: true });
+  assert.equal(gradePuzzle(down, puzzle, true, { repeat: true }).again[puzzle[0]], undefined);
+  st = up; const got = new Set([puzzle[0]]); for (let i = 0; i < 100; i++) { const q = nextPuzzle(list, st, '2026-12-24').puzzle; assert.ok(!got.has(q[0])); got.add(q[0]); st = gradePuzzle(st, q, true, { today: '2026-12-24' }); }
+  assert.equal(st.level <= 1700, true);
+});
+await test('every lesson example is true on the board', () => {
+  for (const s of SKILLS) for (const a of s.example.arrows) if (a.kind === 'best') new Chess(s.example.fen).move({ from: a.from, to: a.to, promotion: 'q' });
+  const ex = Object.fromEntries(SKILLS.map((s) => [s.id, s.example.fen]));
+  assert.deepEqual(winnable(ex.safety).map((w) => [w.square, w.gain]), [['d5', 3]]);
+  const t = new Chess(passFen(ex.threats)); assert.equal(t.move('Qxf7').san, 'Qxf7#');
+  assert.equal(new Chess(ex.mates).move('Rd8').san, 'Rd8#');
+  has(explainMove({ fen: ex.tactics, pv: ['d5c7', 'e8d7', 'c7a8'], score: { cp: 400 }, you: 'w' }), 'fork');
+  assert.equal(new Chess(ex.opening).move('O-O').san, 'O-O');
+});
+
 // ---- With the engine
-const engines = [nodeEngine(), nodeEngine(), nodeEngine()];
+const engines = Array.from({ length: 5 }, nodeEngine);
 await Promise.all([
   test('engine: finds the mate and warns about the back rank', async () => {
     const r = await analysePosition(engines[0], { fen: '3r2k1/5ppp/8/8/8/8/R4PPP/6K1 w - - 0 1', you: 'w', played: 'a2b2' });
@@ -105,6 +153,24 @@ await Promise.all([
   test('engine: a queen that a pawn can take is always named as the threat', async () => {
     const r = await analysePosition(engines[2], { fen: '3b3r/p1pq1k1p/5p1B/3N1p2/4Q1n1/5N2/PPP2PPP/2KR3R w - - 0 20', you: 'w', played: 'e4f5' });
     assert.equal(r.threat?.move.san, 'fxe4'); assert.equal(r.played.label, 'blunder'); assert.match(r.played.text, /lose your queen/);
+  }),
+  test('engine: mistakes from a lost game land in the right skill', async () => {
+    const want = [
+      ['3b1k1r/p1p3qp/4Bp2/3N4/4Q1n1/5N2/PPP2PPP/R1B1K2R w KQ - 6 17', 'e6d7', 'safety'],
+      ['3b1k1r/p1pq3p/5p2/3N4/4Q1n1/5N2/PPP2PPP/R1B1K2R w KQ - 0 18', 'c1h6', 'safety'],
+      ['3b3r/p1p2k1p/7B/3N1q2/6n1/5N2/PPP2PPP/2KR3R w - - 0 21', 'h1e1', 'threats'],
+      ['3q2kr/p1p4p/7B/4N3/8/8/PPP2nPP/2K1R3 w - - 0 25', 'e1d1', 'mates'],
+    ];
+    for (const [fen, uci, skill] of want) { const r = await analysePosition(engines[3], { fen, you: 'w', played: uci, traps: false }); assert.equal(skillFor(r), skill, `${uci}: ${r.played.text}`); }
+  }),
+  test('engine: the king-and-pawn lesson is a win whoever moves', async () => {
+    const fen = SKILLS.find((s) => s.id === 'endgame').example.fen;
+    const [a] = await engines[4].search({ fen, depth: 24, movetime: 1500 }), [b] = await engines[4].search({ fen: passFen(fen), depth: 24, movetime: 1500 });
+    assert.ok(winChance(a.score) > 90 && winChance(b.score) < 10, JSON.stringify([a.score, b.score]));
+  }),
+  test('engine: a wrong puzzle move gets a reason', async () => {
+    const v = await judgeAttempt(engines[4], { fen: '4k3/pp3ppp/8/3n4/8/5B2/PP3PPP/4K3 w - - 0 1', you: 'w', uci: 'e1e2', solution: ['f3d5'] });
+    assert.ok(['slip', 'mistake', 'blunder'].includes(v.label)); assert.match(v.text, /misses Bxd5, which takes a knight for free/);
   }),
   test("engine: scholar's mate game is scanned", async () => {
     const g = parseGame('1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0'); const s = await scanGame(engines[1], g);

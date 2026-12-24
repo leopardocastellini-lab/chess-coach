@@ -101,8 +101,9 @@ export function playLine(fen, uciMoves, max = 12) {
 /**
  * What a line wins or loses for the side that starts it, measured where the captures have settled
  * (not halfway through a trade). → { gain, won: [types], lost: [types], plies }
+ * complete: the line is a finished solution that stops at the winning move, so judge its end, less what can be taken back there.
  */
-export function outcome(line) {
+export function outcome(line, complete = false) {
   if (!line.length) return { gain: 0, won: [], lost: [], plies: 0 };
   const me = line[0].color;
   const start = material(line[0].before, me);
@@ -113,6 +114,13 @@ export function outcome(line) {
     if (c.inCheck()) return false;
     return !winnable(fen).length;
   };
+  if (complete) {
+    const last = line.at(-1), back = winnable(last.after)[0], won = [], lost = [];
+    for (const m of line) if (m.captured) (m.color === me ? won : lost).push(m.captured);
+    if (back) lost.push(back.piece);
+    const promo = (mine) => line.some((m) => m.promotion && (m.color === me) === mine);
+    return { gain: material(last.after, me) - start - (back ? back.gain : 0), won, lost, plies: line.length, settled: true, myPromo: promo(true), theirPromo: promo(false) };
+  }
   let end = -1;
   for (let i = line.length - 1; i >= 0; i--) if (settled(i)) { end = i; break; }
   if (end < 0) end = 0;
@@ -126,6 +134,15 @@ export function outcome(line) {
   for (const m of line.slice(0, end + 1)) if (m.captured) (m.color === me ? won : lost).push(m.captured);
   const promo = (mine) => line.slice(0, end + 1).some((m) => m.promotion && (m.color === me) === mine);
   return { gain, won, lost, plies, settled: settled(end), myPromo: promo(true), theirPromo: promo(false) };
+}
+
+/**
+ * What a move hands over at once: the value the reply wins on the spot, less what the move itself took.
+ * line: the move and the reply. A piece given away counts, even if a long line gets some of it back later.
+ */
+export function handsOver([mv, reply]) {
+  if (!reply?.captured) return 0;
+  return Math.max(0, exchange(new Chess(mv.after), uciMove(reply.uci)) - (mv.captured ? VALUE[mv.captured] : 0));
 }
 
 /** "a rook", "a bishop and a pawn", "a rook for a knight" after cancelling equal trades. */

@@ -7,6 +7,6 @@
   "scripts": {
     "start": "node server.js",
     "stamp": "node tools/stamp.js",
-    "test": "node tests/run.js && node tools/stamp.js --check"
+    "test": "node tests/run.js && node tests/puzzles.js && node tests/puzzle-words.js && node tools/stamp.js --check"
   }
 }
