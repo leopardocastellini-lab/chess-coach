@@ -131,11 +131,13 @@ export class Board {
     const from = this.selected;
     if (options.length === 1) { this._select(null); this.onMove({ from, to }); return; }
     const box = document.createElement('div'); box.className = 'promo'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Choose the new piece');
+    // The tap that brought the pawn here also ends on this menu. Only a new press may choose a piece.
+    let pressed = false; box.addEventListener('pointerdown', () => { pressed = true; });
     const [x, y] = this._pos(to); box.style.left = `${Math.min(x, 4) * 12.5}%`; box.style.top = `${(y > 3 ? 6.9 : 0.1) * 12.5}%`;
     for (const t of ['q', 'r', 'b', 'n']) {
       const b = document.createElement('button'); b.type = 'button'; b.title = PIECE[t]; b.setAttribute('aria-label', PIECE[t]);
       b.style.backgroundImage = `url(vendor/pieces/${options[0].color}${t.toUpperCase()}.svg)`;
-      b.onclick = () => { box.remove(); this._select(null); this.onMove({ from, to, promotion: t }); };
+      b.onclick = (e) => { if (!pressed && e.detail !== 0) return; box.remove(); this._select(null); this.onMove({ from, to, promotion: t }); };
       box.append(b);
     }
     this._place(this.pieces.get(from).el, from);

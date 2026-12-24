@@ -294,7 +294,7 @@ export function explainBad({ fen, uci, scoreAfter, reply, best, threat, you }) {
   }
   if (best && (best.out.gain - outAll.gain >= 2 || best.score?.mate > 0) && best.move.uci !== uci && (best.score?.mate > 0 || best.out.gain >= 2)) {
     const gain = tradeWords(best.out.won, best.out.lost), top = best.reasons[0].kind, took = NAME[best.move.captured];
-    const wins = top === 'free' ? `takes a ${took} for free` : top === 'winning-trade' ? `takes a ${took} and comes out ahead` : `wins ${gain.won || 'material'}${gain.lost ? ` for ${gain.lost}` : ''}`;
+    const wins = best.move.promotion ? `turns the pawn into a ${NAME[best.move.promotion]}` : top === 'free' ? `takes a ${took} for free` : top === 'winning-trade' ? `takes a ${took} and comes out ahead` : `wins ${gain.won || 'material'}${gain.lost ? ` for ${gain.lost}` : ''}`;
     return {
       ...base, reply: answer, kind: 'misses',
       text: best.score?.mate > 0 ? `It misses a forced checkmate that starts with ${best.move.san}.` : `It misses ${best.move.san}, which ${wins}.`,
