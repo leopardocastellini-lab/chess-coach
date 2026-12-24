@@ -43,7 +43,7 @@ Needs [Node.js](https://nodejs.org) and Edge or Chrome.
 
 The threat comes from asking the engine: "if you passed, what would they play?"
 
-After any change run `npm run stamp`, then `npm test`. Pushing to GitHub updates the phone version; `install.ps1` updates the PC version.
+After any change run `npm run stamp`, then `npm test`. The phone version is served by GitHub Pages from the `gh-pages` branch, which is a copy of `main`: `git push origin main main:gh-pages` updates both. `install.ps1` updates the PC version.
 
 `npm test` checks positions with known answers, one screenshot, and that `sw.js` is up to date. `node tests/show.js game.pgn w` prints what the coach says about a game. `node tests/lint-games.js 30 *.pgn` looks for broken sentences. `node tests/danger.js game.pgn w` checks that pieces in danger are always named.
 
