@@ -75,7 +75,16 @@ export function gradePuzzle(st, puzzle, ok, { hinted = false, repeat = false, to
 export const settings = {
   get guess() { return read('coach.guess', true); }, set guess(v) { write('coach.guess', v); },
   get shortcut() { return read('coach.shortcut', false); }, set shortcut(v) { write('coach.shortcut', v); }, // the iPhone shortcut has been used
+  get chesscom() { return read('coach.chesscom', null); }, set chesscom(v) { write('coach.chesscom', v); }, // your name there
+  get feed() { return read('coach.feed', null); }, set feed(v) { write('coach.feed', v); }, // the last games seen there
   get lastShot() { return read('coach.lastShot', null); }, set lastShot(v) { write('coach.lastShot', v); },
+};
+/** Games against the computer: the one going on, what you chose last, the level suggested next, and how you did per level. */
+export const playing = {
+  get now() { return read('coach.play', null); }, set now(v) { write('coach.play', v); },
+  get last() { return { level: 2, side: 'w', coach: true, ...read('coach.playLast', {}) }; }, set last(v) { write('coach.playLast', v); },
+  get next() { return read('coach.playNext', null); }, set next(v) { write('coach.playNext', v); },
+  get record() { return read('coach.playRecord', {}); }, set record(v) { write('coach.playRecord', v); },
 };
 /** Asks the browser not to clear this data when space runs low. */
 export const keepSafe = () => { try { navigator.storage?.persist?.(); } catch { /* not offered here */ } };

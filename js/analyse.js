@@ -36,7 +36,7 @@ export async function findThreat(engine, fen, currentScore, you, signal, { depth
  * Full look at one position. `onStage(partial)` is called as results come in.
  * played: the move played in the game (uci) or null. prev: the move that led here.
  */
-export async function analysePosition(engine, { fen, you, played = null, prev = null, signal = null, onStage = () => {}, traps = true }) {
+export async function analysePosition(engine, { fen, you, played = null, prev = null, signal = null, onStage = () => {}, traps = true, pace = 1, lines = 4 }) {
   const chess = new Chess(fen);
   const me = fen.split(' ')[1];
   const res = { fen, you, toMove: me, yourTurn: me === you, inCheck: chess.inCheck(), done: false };
@@ -53,12 +53,12 @@ export async function analysePosition(engine, { fen, you, played = null, prev = 
   }
 
   // 1. Best moves
-  const top = await engine.search({ fen, depth: 16, movetime: 2200, multipv: Math.min(4, legal.length), signal });
+  const top = await engine.search({ fen, depth: 16, movetime: 2200 * pace, multipv: Math.min(lines, legal.length), signal });
   if (!top.length) throw new Error('The engine gave no answer for this position.');
   res.score = top[0].score;
 
   // 2. The threat against the side to move
-  res.threat = await findThreat(engine, fen, top[0].score, you, signal);
+  res.threat = await findThreat(engine, fen, top[0].score, you, signal, { movetime: 700 * pace });
   // findThreat has looked at the biggest capture: if it still found no threat, taking doesn't pay right now
   const [atRisk] = res.yourTurn ? res.danger.mine : res.danger.theirs;
   if (!res.threat && !res.inCheck && atRisk?.gain >= 2) res.guarded = atRisk;

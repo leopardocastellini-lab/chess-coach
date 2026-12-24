@@ -9,9 +9,11 @@ import { NAME, other, playLine } from './rules.js';
 import { games, names, gameKey } from './store.js';
 import { checkPicture } from './check.js';
 import { createPractice } from './practice.js';
-import { deck, settings, keepSafe } from './deck.js';
+import { deck, settings, playing, keepSafe } from './deck.js';
 import { skillFor, skillById } from './skills.js';
-import { glyph, block, part, why, strip } from './blocks.js';
+import { block, part, why, strip } from './blocks.js';
+import { createPlay } from './play.js';
+import { createImports } from './imports.js';
 
 const app = document.getElementById('app'), fileInput = document.getElementById('file'), pictureInput = document.getElementById('picture');
 const ON_THIS_PC = ['127.0.0.1', 'localhost'].includes(location.hostname); // opened by the Windows launcher
@@ -23,6 +25,11 @@ let coach = null, scout = null; // two engines: one for the position on the boar
 const S = { game: null }; // everything about the open game
 const practice = createPractice(app, { getEngine: () => { engines(false); return coach; }, onHome: () => home() });
 const openPractice = () => { stopWork(); S.game = null; practice.hub(); };
+const play = createPlay(app, { getEngines: () => { engines(true); return { coach, scout }; }, onHome: () => home(),
+  onFinished: (text) => { const [g] = readInput(text); games.save({ key: gameKey(g), title: title(g), sub: [dateText(g), resultText(g)].filter(Boolean).join(' · '), pgn: g.source }); },
+  onStudy: (text) => openText(text) });
+const openPlay = (go = play.setup) => { stopWork(); S.game = null; go(); };
+const imports = createImports(app, { onHome: () => home(), onOpen: (g) => openText(g.pgn) });
 const busy = () => Boolean(S.game || document.querySelector('.check, .practice')); // don't reload the page now
 
 // ---------------------------------------------------------------- opening games
@@ -136,7 +143,7 @@ function engines(whole = mainMoves().length > 0) {
   if (!coach) { coach = new Engine(workerPort(ENGINE_URL), { hash: TOUCH ? 16 : 64 }); if (whole) scout = new Engine(workerPort(ENGINE_URL), { hash: 16 }); }
 }
 let lookJob = null, scanJob = null;
-function stopWork() { practice.stop(); lookJob?.abort(); scanJob?.abort(); lookJob = scanJob = null; }
+function stopWork() { practice.stop(); play.leave(); lookJob?.abort(); scanJob?.abort(); lookJob = scanJob = null; }
 const failed = (e) => { if (!(e instanceof Aborted)) { console.error(e); S.error = 'The chess engine stopped working. Close this window and open the game again.'; draw(); } };
 
 async function startScan() {
@@ -567,15 +574,19 @@ function home(problem = null, news = null, extra = null) {
   const paste = h('textarea', { rows: 4, placeholder: 'Or paste the moves here: 1. e4 e5 2. Nf3 …', 'aria-label': 'Paste a game' });
   const all = games.all();
   const listOf = (name, items) => (items.length ? h('section', h('h2', name), h('ul.games', items.map((g) => h('li', h('button', { type: 'button', onclick: () => openText(g.pgn) }, h('b', g.title), h('span', g.sub)), h('button.remove', { type: 'button', title: 'Remove from this list', 'aria-label': `Remove ${g.title} from this list`, onclick: () => { games.remove(g.key); home(); } }, icon('M6 6l12 12M18 6L6 18')))))) : null);
-  app.replaceChildren(h('main.home', h('h1', 'Chess Coach'), h('p.lead', "Open a game or a screenshot of the board. I'll show you what is threatened, the best move, and why."),
+  app.replaceChildren(h('main.home', h('h1', 'Chess Coach'), h('p.lead', "Open a game or a screenshot of the board, or play the computer. I'll show you what is threatened, the best move, and why."),
     problem ? h('p.problem', { role: 'alert' }, problem) : '', news ? h('p.news', { role: 'status' }, news) : '', extra || '',
     h('div.drop', ...(TOUCH ? [pictureButton('primary'), pasteButton(), h('button.plain', { type: 'button', onclick: () => fileInput.click() }, 'Open a PGN file')]
       : [h('button.primary', { type: 'button', onclick: () => fileInput.click() }, 'Open a PGN file'), pictureButton('plain'), h('span', 'or drop or paste either one in this window')])),
     IOS && !settings.shortcut ? h('p.tip', h('b', 'Want it to use your last screenshot by itself? '), h('button.link', { type: 'button', onclick: shortcutHelp }, 'Set it up once')) : '',
     IOS && !navigator.standalone && !settings.shortcut ? h('p.tip', h('b', 'Keep it on your iPhone: '), 'tap the Share button in Safari, then "Add to Home Screen". It opens like an app and works without internet.') : '',
-    practiceCard(),
-    h('div.paste', paste, h('button.plain', { type: 'button', onclick: () => paste.value.trim() && openText(paste.value) }, 'Open pasted game')),
-    listOf('Recent games', all) || ''));
+    h('div.cards', playCard(), practiceCard()), imports.section(), listOf('Opened before', all) || '',
+    h('div.paste', paste, h('button.plain', { type: 'button', onclick: () => paste.value.trim() && openText(paste.value) }, 'Open pasted game'))));
+}
+function playCard() {
+  const now = playing.now;
+  return h('section.practice-card', h('div', h('h2', 'Play the computer'), h('p.soft', now ? `Level ${now.level}, move ${Math.floor(now.moves.length / 2) + 1}. Your game is waiting.` : 'The coach warns you before a mistake counts.')),
+    h(`button.${now ? 'primary' : 'plain'}`, { type: 'button', onclick: () => openPlay(now ? play.resume : play.setup) }, now ? 'Continue' : 'Play'));
 }
 function practiceCard() {
   const due = deck.due().length, waiting = deck.waiting().length;

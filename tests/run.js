@@ -4,7 +4,7 @@ import { Chess } from '../vendor/chess.js';
 import { splitGames, parseGame, readInput } from '../js/pgn.js';
 import { exchange, winnable, inDanger, outcome, playLine, tradeWords, passFen } from '../js/rules.js';
 import { explainMove, explainBad, moveWords, standing } from '../js/explain.js';
-import { analysePosition, scanGame, judge, isGood, judgeAttempt } from '../js/analyse.js';
+import { analysePosition, scanGame, judge, isGood, judgeAttempt, reviewMove } from '../js/analyse.js';
 import { winChance } from '../js/engine.js';
 import { nodeEngine } from './node-engine.js';
 import { readFileSync } from 'node:fs';
@@ -13,6 +13,9 @@ import { loadNet } from '../js/net.js';
 import { scanPixels } from '../js/scan-worker.js';
 import { deck, levels, nextPuzzle, gradePuzzle, addDays } from '../js/deck.js';
 import { SKILLS, skillFor } from '../js/skills.js';
+import { playerName, toGame, gameFeed } from '../js/chesscom.js';
+import { LEVELS, choose, computerMove } from '../js/opponent.js';
+import { ending, gameText } from '../js/play.js';
 
 let ok = 0, failed = 0;
 const test = async (name, fn) => { try { await fn(); ok++; } catch (e) { failed++; console.log(`FAIL  ${name}\n      ${e.message.split('\n').slice(0, 6).join('\n      ')}`); } };
@@ -139,6 +142,52 @@ await test('every lesson example is true on the board', () => {
   assert.equal(new Chess(ex.opening).move('O-O').san, 'O-O');
 });
 
+// ---- Games from chess.com
+const month = (n, extra = {}) => ({ url: `https://www.chess.com/game/live/${n}?move=0`, pgn: `[White "Ann_1"]\n[Black "Bob"]\n[Result "1-0"]\n[Link "https://www.chess.com/game/live/${n}"]\n\n1. e4 {[%clk 0:04:59]} 1... e5 1-0`, rules: 'chess', time_class: 'blitz', end_time: 1700000000 + n, white: { username: 'Ann_1', rating: 200, result: 'win' }, black: { username: 'Bob', rating: 210, result: 'checkmated' }, ...extra });
+const site = (pages, log = []) => async (url) => { log.push(url.split('/player/')[1]); const p = pages[url.split('/player/')[1]]; const r = Array.isArray(p) ? p.shift() : p; return typeof r === 'number' || !r ? { ok: false, status: r || 404 } : { ok: true, status: 200, json: async () => r }; };
+const noWait = async () => {};
+await test('chess.com names: plain, with @, or a profile address', () => {
+  assert.equal(playerName(' Ann_1 '), 'Ann_1'); assert.equal(playerName('@bob-2'), 'bob-2'); assert.equal(playerName('https://www.chess.com/member/Ann_1?x=1'), 'Ann_1'); assert.equal(playerName('https://www.chess.com/it/member/Ann_1'), 'Ann_1');
+  for (const bad of ['', 'ab', 'two words', '../x', 'a/b']) assert.equal(playerName(bad), null, bad);
+});
+await test("chess.com game: who won, how, and from whose side", () => {
+  const a = toGame(month(5), 'ann_1'), b = toGame(month(5), 'BOB'); assert.deepEqual([a.result, a.how, a.you, a.foe, a.foeRating, a.name], ['won', 'by checkmate', 'w', 'Bob', 210, 'Ann_1']); assert.deepEqual([b.result, b.how, b.you], ['lost', 'by checkmate', 'b']);
+  assert.equal(a.key, 'https://www.chess.com/game/live/5'); assert.equal(toGame(month(5, { black: { username: 'Bob', result: 'stalemate' }, white: { username: 'Ann_1', result: 'stalemate' } }), 'Bob').result, 'draw');
+  assert.equal(toGame(month(5, { rules: 'chess960' }), 'Bob'), null); assert.equal(toGame(month(5, { pgn: '[Result "*"]\n\n*' }), 'Bob'), null); assert.equal(toGame(month(5), 'someone'), null);
+});
+await test('chess.com list: newest first, months one after the other, stops when done', async () => {
+  const at = (m) => `https://api.chess.com/pub/player/bob/games/${m}`, log = [];
+  const f = gameFeed('Bob', { wait: noWait, fetcher: site({ 'bob/games/archives': { archives: [at('2025/12'), at('2026/01'), at('2026/02')] }, 'bob/games/2026/02': { games: [month(8), month(9)] }, 'bob/games/2026/01': { games: [month(4)] }, 'bob/games/2025/12': { games: [month(1)] } }, log) });
+  const one = await f.more(3); assert.deepEqual(one.games.map((g) => g.end / 1000 - 1700000000), [9, 8, 4]); assert.equal(one.done, false);
+  const two = await f.more(3); assert.deepEqual([two.games.length, two.done], [1, true]); assert.deepEqual(log, ['bob/games/archives', 'bob/games/2026/02', 'bob/games/2026/01', 'bob/games/2025/12']);
+});
+await test('chess.com trouble: wrong name, too fast, no internet, a month that fails is asked again', async () => {
+  const kind = (k) => (e) => e.kind === k; const get = (pages) => gameFeed('Bob', { wait: noWait, fetcher: site(pages) }).more();
+  await assert.rejects(get({}), kind('no-player')); await assert.rejects(get({ 'bob/games/archives': [429, 429, 429] }), kind('busy')); await assert.rejects(get({ 'bob/games/archives': 500 }), kind('odd'));
+  assert.deepEqual(await get({ 'bob/games/archives': [429, { archives: [] }] }), { games: [], done: true });
+  await assert.rejects(gameFeed('Bob', { wait: noWait, fetcher: async () => { throw new TypeError('x'); } }).more(), kind('offline'));
+  const f = gameFeed('Bob', { wait: noWait, fetcher: site({ 'bob/games/archives': { archives: ['https://api.chess.com/pub/player/bob/games/2026/02'] }, 'bob/games/2026/02': [500, { games: [month(8)] }] }) });
+  await assert.rejects(f.more(), kind('odd')); assert.equal((await f.more()).games.length, 1);
+});
+
+// ---- Playing the computer
+const played = (sans) => { const c = new Chess(); return sans.split(' ').map((s) => { const m = c.move(s); return { san: m.san, uci: m.from + m.to + (m.promotion || '') }; }); };
+await test('a game against the computer ends the right way', () => {
+  const mate = played('f3 e5 g4 Qh4#'); assert.equal(ending(mate, 'b').result, 'won'); assert.equal(ending(mate, 'w').result, 'lost'); assert.equal(ending(mate.slice(0, 3), 'w'), null);
+  assert.match(ending(played('Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1 Ng8'), 'w').words, /three times/); assert.equal(ending(mate.slice(0, 2), 'w', true).result, 'lost');
+  const stale = played('e3 a5 Qh5 Ra6 Qxa5 h5 h4 Rah6 Qxc7 f6 Qxd7+ Kf7 Qxb7 Qd3 Qxb8 Qh7 Qxc8 Kg6 Qe6'); assert.match(ending(stale, 'w').words, /^Stalemate: the computer has no legal move, but its king/); assert.match(ending(stale, 'b').words, /^Stalemate: you have no legal move, but your king/);
+});
+await test('the finished game can be opened like any other', () => {
+  const text = gameText({ moves: played('f3 e5 g4 Qh4#'), you: 'b', level: 3, end: { result: 'won', how: 'by checkmate' }, started: 1798132526096 }), [g] = readInput(text);
+  assert.deepEqual([g.headers.White, g.headers.Black, g.headers.Orientation, g.result, g.headers.Termination, g.moves.length, g.over], ['Computer, level 3', 'You', 'black', '0-1', 'You won by checkmate', 4, true]); assert.equal(g.problem, null);
+});
+await test('the computer overlooks things only as much as its level allows', () => {
+  const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3';
+  const looks = [['g8f6', 20], ['f8c5', 15], ['d7d6', -10], ['c6d4', -350], ['d8g5', -800]].map(([u, cp]) => ({ pv: [u], score: { cp } }));
+  for (const l of LEVELS) for (let i = 1; i < 40; i++) { const u = choose(fen, looks, l, { random: () => i / 40, slips: true }); const cost = 20 - looks.find((x) => x.pv[0] === u).score.cp; assert.ok(cost <= Math.max(l.most, l.spread * 2.5), `level ${l.id}: ${u}`); if (l.id <= 5) assert.ok(cost >= 120, `level ${l.id} should slip, played ${u}`); }
+  const mate = [{ pv: ['g8f6'], score: { mate: 1 } }, { pv: ['d7d6'], score: { cp: 0 } }]; assert.equal(choose(fen, mate, LEVELS[7], { random: () => 0.9 }), 'g8f6'); assert.equal(choose(fen, mate, LEVELS[0], { random: () => 0.9 }), 'd7d6');
+});
+
 // ---- With the engine
 const engines = Array.from({ length: 5 }, nodeEngine);
 await Promise.all([
@@ -167,6 +216,13 @@ await Promise.all([
     const fen = SKILLS.find((s) => s.id === 'endgame').example.fen;
     const [a] = await engines[4].search({ fen, depth: 24, movetime: 1500 }), [b] = await engines[4].search({ fen: passFen(fen), depth: 24, movetime: 1500 });
     assert.ok(winChance(a.score) > 90 && winChance(b.score) < 10, JSON.stringify([a.score, b.score]));
+  }),
+  test('engine: every level plays a legal move, also with one choice left', async () => {
+    for (const l of LEVELS) for (const fen of ['r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3', '7k/8/8/8/8/8/6q1/7K w - - 0 1', '8/P6k/8/8/8/8/8/K7 w - - 0 1']) { const u = await computerMove(engines[0], fen, l); new Chess(fen).move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); }
+  }),
+  test('engine: stalemating while winning is called a mistake and says why', async () => {
+    const fen = '7k/8/8/6Q1/8/8/8/K7 w - - 0 1', base = await analysePosition(engines[2], { fen, you: 'w', traps: false, pace: 0.5, lines: 3 });
+    const v = await reviewMove(engines[2], base, 'g5g6'); assert.ok(['blunder', 'mistake'].includes(v.label), v.label); assert.match(v.text, /stalemate/i);
   }),
   test('engine: a wrong puzzle move gets a reason', async () => {
     const v = await judgeAttempt(engines[4], { fen: '4k3/pp3ppp/8/3n4/8/5B2/PP3PPP/4K3 w - - 0 1', you: 'w', uci: 'e1e2', solution: ['f3d5'] });

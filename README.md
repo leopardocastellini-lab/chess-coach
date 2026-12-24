@@ -1,8 +1,17 @@
 # Chess Coach
 
-Learn from your finished chess games. For every position it shows what your opponent threatens, the best move and why, other good moves, and tempting moves that don't work. It works from a PGN file or from a screenshot of a board. Everything runs on your own device; games and screenshots are not sent anywhere.
+Learn from your finished chess games. For every position it shows what your opponent threatens, the best move and why, other good moves, and tempting moves that don't work. It works from your chess.com games, a PGN file or a screenshot of a board, and you can play the computer with the coach beside you. Everything runs on your own device; games and screenshots are not sent anywhere. The only thing it asks the internet for is your list of finished games, from chess.com, by your name there.
 
 **On a phone:** https://leopardocastellini-lab.github.io/chess-coach/
+
+## Your chess.com games
+Type your chess.com name once on the start screen. Every time you open the app it looks for new finished games; **See all** goes back month by month. It uses chess.com's public data, so there is no password. That data holds finished games only. It leaves out games against chess.com's bots: open those from a PGN file or a screenshot.
+
+## Playing the computer
+Eight levels, from one that keeps leaving pieces undefended to one that almost never goes wrong. With **Help me** on:
+- After your move, the coach checks it. If it costs you something it can name, it stops you before the computer answers, and you can take it back. Moves you take back go into Practice.
+- After the computer's move, it says when something is threatened, when you can win something, or when there is a checkmate, and lets you look for it. Hints come in two steps: which piece, then the move and why.
+- The game is kept when you close the app. At the end, **Study this game** opens it like any other finished game.
 
 ## Learning from it
 - **Checkmates:** when you can force checkmate in six moves or fewer, you can play it out on the board while the computer defends.
@@ -49,6 +58,8 @@ Needs [Node.js](https://nodejs.org) and Edge or Chrome.
 | `js/scan-worker.js`, `js/net.js` | Finds the board in a screenshot and reads the pieces |
 | `js/check.js` | The screen where you check and fix what was read |
 | `js/main.js`, `js/board.js`, `js/blocks.js` | The main screen, the board, and the blocks the text is made of |
+| `js/chesscom.js`, `js/imports.js` | Gets your finished games from chess.com, and shows them |
+| `js/opponent.js`, `js/play.js` | The computer's eight levels, and the game with the coach |
 | `js/practice.js`, `js/deck.js`, `js/skills.js` | Practice screens; when things come back and puzzle levels; lessons and sorting mistakes by skill |
 | `data/puzzles.json`, `tools/puzzles.py` | The puzzles, and how they were picked |
 | `sw.js`, `tools/stamp.js` | The offline copy on phones, and its version number |
@@ -56,6 +67,8 @@ Needs [Node.js](https://nodejs.org) and Edge or Chrome.
 The threat comes from asking the engine: "if you passed, what would they play?"
 
 After any change run `npm run stamp`, then `npm test`. The phone version is served by GitHub Pages from the `gh-pages` branch, which is a copy of `main`: `git push origin main main:gh-pages` updates both. `install.ps1` updates the PC version.
+
+The computer's weakness is made in `opponent.js`: Stockfish's own easiest setting is far too strong for a beginner. `node tests/levels.js 12 1 4` lets levels 1 to 4 play each other and shows that each beats the one below.
 
 `npm test` checks positions with known answers, one screenshot, and that `sw.js` is up to date. `node tests/show.js game.pgn w` prints what the coach says about a game. `node tests/lint-games.js 30 *.pgn` looks for broken sentences. `node tests/danger.js game.pgn w` checks that pieces in danger are always named.
 

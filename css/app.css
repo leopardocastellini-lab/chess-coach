@@ -196,6 +196,23 @@ body.dropping::after { content: 'Drop the game here'; position: fixed; inset: 12
 .group ul { padding-left: 18px; } .group h3 .soft { font: 400 15px var(--font); }
 .reminder { margin-top: 14px; padding: 9px 14px; border-radius: 8px; background: var(--sunk); font-weight: 600; } .good-news { margin-top: 12px; color: var(--best); font-weight: 600; }
 
+/* ---- Start screen: your chess.com games; playing the computer */
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 28px; } .cards .practice-card { margin: 0; flex-direction: column; align-items: flex-start; }
+.section-top { display: flex; align-items: baseline; justify-content: space-between; }
+.imported button { display: grid; grid-template-columns: 54px 1fr auto; gap: 0 12px; align-items: baseline; }
+.imported .result { grid-row: span 2; align-self: center; text-align: center; font-size: 13px; font-weight: 600; border-radius: 6px; padding: 2px 0; background: var(--slip-bg); }
+.imported .won { background: var(--good-bg); color: var(--best); } .imported .lost { background: var(--threat-bg); color: var(--threat); }
+.imported .foe b { color: var(--ink); } .imported .about { grid-column: 2 / -1; font-size: 13.5px; } .imported .when { grid-row: 1; grid-column: 3; font-size: 13.5px; }
+.name-form div { display: flex; gap: 8px; margin: 8px 0; } .name-form input { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: inherit; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); }
+.imports .choices:empty { display: none; } .imports .problem { margin-bottom: 0; }
+.levels button { display: grid; grid-template-columns: 26px 1fr auto; gap: 0 12px; align-items: center; width: 100%; text-align: left; border: 0; background: none; padding: 11px 16px; } .levels button + button { border-top: 1px solid var(--line); }
+.levels button:hover { background: var(--sunk); } .levels b { font: 700 17px var(--display); } .levels small { color: var(--soft); font-size: 13px; }
+.levels [aria-checked='true'] { background: var(--ink); color: var(--surface); } .levels [aria-checked='true'] small { color: inherit; opacity: .8; }
+.levels ~ .soft, .choice + .soft { margin-top: 10px; }
+.sheet { columns: 2; column-gap: 24px; } .sheet div { display: grid; grid-template-columns: 34px 1fr 1fr; break-inside: avoid; } .sheet span { color: var(--soft); } .sheet b { font-weight: 500; }
+.bar .switch { display: flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--soft); }
+.play .left { --size: min(calc(100vh - 170px), calc(100vw - 480px), 700px); }
+
 /* ---- Checking a screenshot */
 .check { width: min(1000px, 100%); margin: 0 auto; padding: 22px 24px 40px; }
 .check h1 { font: 700 27px/1.2 var(--display); letter-spacing: -.01em; }
@@ -229,6 +246,9 @@ body.dropping::after { content: 'Drop the game here'; position: fixed; inset: 12
   .bar > .plain:not(.keep) { display: none; }
   .solo .left { --size: min(calc(100vw - 20px), 50svh); width: auto; } .solo .player { display: flex; height: 26px; width: var(--size); font-size: 14px; }
   .skills button { grid-template-columns: 20px 1fr 92px; }
+  .play-bar .game-title { display: none; } .play .panel-body { padding-top: 10px; } .play .heading h2 { font-size: 20px; } .play .panel-body .block { margin-top: 12px; }
+  .play .left { --size: min(calc(100vw - 20px), 47svh); } .play .player { height: 23px; }
+  .levels button { grid-template-columns: 20px 1fr; } .levels small { grid-column: 2; } .levels small:empty { display: none; }
   .brand { flex: 1; text-align: left; }
   .game-title { order: 5; flex-basis: 100%; font-size: 14px; }
   .who button { padding: 6px 13px; }
