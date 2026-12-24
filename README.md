@@ -5,6 +5,7 @@ Learn from your finished chess games. For every position it shows what your oppo
 **On a phone:** https://leopardocastellini-lab.github.io/chess-coach/
 
 ## Learning from it
+- **Checkmates:** when you can force checkmate in six moves or fewer, you can play it out on the board while the computer defends.
 - **Guess first:** at your costly moves, and in positions from a screenshot, it first asks what they threaten and what you would play. Wrong answers get a reason and another try. The switch at the top of the coach turns this off.
 - **Practice, your own mistakes:** costly moves are saved by themselves and come back as puzzles after 1, 3, 7, 21 and 60 days. A wrong answer brings one back the next day.
 - **Practice, skills:** six short lessons in the order coaches teach them (piece safety, threats, checkmates, tactics, openings, endgames), each with about 300 puzzles at your level. A missed puzzle returns after two days.
@@ -14,7 +15,9 @@ Practice is kept in the browser of each device, so the PC and the phone don't sh
 ## On an iPhone
 1. Open the address above in Safari, tap *Share*, then *Add to Home Screen*. It then opens like an app and works without internet.
 2. Take a screenshot of the board. In the app, tap **Read a screenshot** and choose it. Or tap *Copy and Delete* on the screenshot, then **Paste a screenshot or game**.
-3. Check the board against your screenshot, say whose turn it is and whether the game is over, then tap **Explain this position**.
+3. If it read everything and can tell whose turn it is, the explanation opens straight away, with **Fix the position** at hand. Otherwise it asks you to check the board first.
+
+To have it use your last screenshot by itself, tap **Set it up once** on the start screen. It walks you through a small shortcut in Apple's Shortcuts app, which opens the app with the picture after `#shot=`. That part of an address is never sent to a server.
 
 It reads normal flat boards from chess.com and Lichess. 3D pieces don't work. Squares it isn't sure about are marked in orange.
 
@@ -24,7 +27,7 @@ It reads normal flat boards from chess.com and Lichess. 3D pieces don't work. Sq
 - **Play it out** steps through a line on the board. Hover over a move to see its arrow. Drag a piece to try your own move and get a verdict.
 - Arrow keys move through the game. Escape goes back to the game.
 
-Games that aren't finished stay locked. Chess.com bans engine help in games against people until they end, daily games included. You can keep such a game for later. Games against bots are fine.
+The app takes every game to be finished or against a bot, and doesn't ask. Chess.com bans engine help in games still being played against people, daily games included, so don't use it for those.
 
 ## Install, update, remove
 Needs [Node.js](https://nodejs.org) and Edge or Chrome.
@@ -45,7 +48,7 @@ Needs [Node.js](https://nodejs.org) and Edge or Chrome.
 | `js/explain.js` | Turns the results into sentences. Each one must be checked on the board or shown by the engine's line |
 | `js/scan-worker.js`, `js/net.js` | Finds the board in a screenshot and reads the pieces |
 | `js/check.js` | The screen where you check and fix what was read |
-| `js/main.js`, `js/board.js` | The main screen |
+| `js/main.js`, `js/board.js`, `js/blocks.js` | The main screen, the board, and the blocks the text is made of |
 | `js/practice.js`, `js/deck.js`, `js/skills.js` | Practice screens; when things come back and puzzle levels; lessons and sorting mistakes by skill |
 | `data/puzzles.json`, `tools/puzzles.py` | The puzzles, and how they were picked |
 | `sw.js`, `tools/stamp.js` | The offline copy on phones, and its version number |

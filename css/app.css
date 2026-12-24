@@ -120,24 +120,14 @@ body.dropping::after { content: 'Drop the game here'; position: fixed; inset: 12
 .glyph { width: 21px; height: 12px; flex: none; }
 .glyph.best { fill: var(--best); } .glyph.threat { fill: var(--threat); } .glyph.alt { fill: var(--alt); } .glyph.trap { fill: var(--trap); } .glyph.played { fill: var(--played); }
 .group > p { margin-top: 4px; } .intro { color: var(--soft); }
-.move { margin: 6px -12px 0; padding: 8px 12px 10px; border-radius: 9px; }
-.move:hover { background: color-mix(in srgb, var(--sunk) 55%, transparent); }
-.move + .move { margin-top: 2px; }
 .move-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
 .move-head b { font: 700 17px var(--display); }
 .move-head span { color: var(--soft); }
 .move-head em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--alt); }
 .move-head i { font-style: normal; font-size: 13px; color: var(--soft); margin-left: auto; }
-.move p, .move ul { margin-top: 3px; } .move ul { padding-left: 18px; } .move li + li { margin-top: 3px; } .move li::marker { color: var(--soft); }
-.line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; font-size: 13.5px; }
-.line span { color: var(--soft); margin-right: 4px; }
-.line button { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 1px 7px; }
-.line button:hover { background: var(--sunk); }
-.line button[aria-current] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 .verdict { display: inline-block; font-size: 13px; font-weight: 600; border-radius: 6px; padding: 1px 9px; }
 .group > .verdict { margin-top: 5px; }
 .verdict.slip { background: var(--slip-bg); color: var(--soft); } .verdict.good, .verdict.best { background: var(--good-bg); color: var(--best); }
-.tried { padding-bottom: 18px; border-bottom: 1px solid var(--line); }
 .thinking { color: var(--soft); margin-top: 18px; animation: breathe 1.6s ease-in-out infinite; }
 @keyframes breathe { 50% { opacity: .45; } }
 .card p { margin-top: 8px; } .choices { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
@@ -165,12 +155,30 @@ body.dropping::after { content: 'Drop the game here'; position: fixed; inset: 12
 .tip, .news { margin-top: 18px; padding: 10px 14px; border-radius: 9px; background: var(--good-bg); }
 .tip { background: var(--sunk); color: var(--soft); } .tip b { color: var(--ink); }
 
+/* ---- Blocks: one subject each. Inside a block, lines divide the parts, and each part keeps move, reasons and what follows apart. */
+.right { background: color-mix(in srgb, var(--bg) 60%, var(--surface)); } .tabs { background: var(--surface); }
+.block { --tone: var(--soft); margin-top: 18px; border: 1px solid color-mix(in srgb, var(--tone) 38%, var(--line)); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.block.threat { --tone: var(--threat); } .block.best { --tone: var(--best); } .block.alt { --tone: var(--alt); } .block.trap { --tone: var(--trap); } .block.played { --tone: var(--played); }
+.block > header { display: flex; align-items: center; gap: 9px; padding: 10px 16px; background: color-mix(in srgb, var(--tone) 13%, var(--surface)); }
+.block.none > header { background: color-mix(in srgb, var(--sunk) 70%, var(--surface)); }
+.block > header h3 { flex: 1; font: 650 16px/1.3 var(--display); }
+.part { padding: 13px 16px 15px; } .part + .part, .part + .move { border-top: 1px solid var(--line); }
+.part .choices { margin-top: 12px; } .part > p + p { margin-top: 6px; } .part ul, .part ol { padding-left: 18px; } .part li + li { margin-top: 5px; } .part li::marker { color: var(--soft); }
+.label { font-size: 13px; font-weight: 600; color: var(--soft); margin-bottom: 3px; } .label em { font-style: normal; margin-left: 10px; color: var(--alt); }
+.why-list { margin-top: 10px; }
+.strip { margin-top: 13px; padding: 9px 11px 11px; border-radius: 9px; background: color-mix(in srgb, var(--sunk) 55%, var(--surface)); font-size: 14px; }
+.strip > div { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; } .strip button { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 2px 8px; }
+.strip button:hover { background: var(--sunk); } .strip button[aria-current] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.small { padding: 5px 12px; font-size: 14px; } .part > .small { margin-top: 12px; } .big { padding: 14px 26px; }
+.link { border: 0; background: none; padding: 0; color: var(--alt); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.address { margin: 8px 0 2px; padding: 9px 12px; border-radius: 8px; background: var(--sunk); overflow-wrap: anywhere; user-select: all; font-size: 14px; }
+.steps { margin: 10px 0; } .steps li { padding-left: 4px; }
+
 /* ---- Guess first and practice */
 .soft { color: var(--soft); } .after { margin-top: 16px; }
 .tabs .switch { margin-left: auto; display: flex; align-items: center; gap: 8px; border: 0; }
 .switch::after { content: ''; width: 34px; height: 20px; border-radius: 10px; background: radial-gradient(circle at 10px 50%, var(--surface) 7px, transparent 7.5px) var(--soft); }
 .switch[aria-checked='true']::after { background: radial-gradient(circle at 24px 50%, var(--surface) 7px, transparent 7.5px) var(--best); }
-.question { background: var(--sunk); border-radius: 10px; padding: 14px 16px 16px; } .question .choices { margin-top: 12px; } .question .plain { background: var(--surface); }
 .study small { display: block; font-size: 13px; }
 .mark.hint { stroke: #2563c4; } .mark.good { stroke: #14804b; }
 .practice h1 { font: 700 30px/1.15 var(--display); letter-spacing: -.02em; }
@@ -185,7 +193,6 @@ body.dropping::after { content: 'Drop the game here'; position: fixed; inset: 12
 .skills .note { grid-column: 2 / -1; font-size: 13.5px; } .skills .note em { font-style: normal; font-weight: 600; color: var(--best); margin-right: 10px; }
 .solo .player { padding-left: 2px; } .solo .board-row { gap: 0; } .solo .left { --size: min(calc(100vh - 140px), calc(100vw - 480px), 700px); width: var(--size); }
 .solo .panel-body { padding-top: 22px; } .solo .panel-body h2 { font: 700 23px/1.25 var(--display); } .solo .panel-body > p { margin-top: 12px; } .solo .verdict { margin-top: 6px; } .solo .group ul { margin-top: 4px; }
-.ideas { padding-left: 19px; margin-top: 16px; } .ideas li + li { margin-top: 8px; } .ideas li::marker { color: var(--best); }
 .group ul { padding-left: 18px; } .group h3 .soft { font: 400 15px var(--font); }
 .reminder { margin-top: 14px; padding: 9px 14px; border-radius: 8px; background: var(--sunk); font-weight: 600; } .good-news { margin-top: 12px; color: var(--best); font-weight: 600; }
 
@@ -222,7 +229,6 @@ body.dropping::after { content: 'Drop the game here'; position: fixed; inset: 12
   .bar > .plain:not(.keep) { display: none; }
   .solo .left { --size: min(calc(100vw - 20px), 50svh); width: auto; } .solo .player { display: flex; height: 26px; width: var(--size); font-size: 14px; }
   .skills button { grid-template-columns: 20px 1fr 92px; }
-  .question { margin-left: -6px; margin-right: -6px; }
   .brand { flex: 1; text-align: left; }
   .game-title { order: 5; flex-basis: 100%; font-size: 14px; }
   .who button { padding: 6px 13px; }
@@ -236,7 +242,7 @@ body.dropping::after { content: 'Drop the game here'; position: fixed; inset: 12
   .moments { flex-wrap: nowrap; overflow-x: auto; margin-top: 6px; scrollbar-width: none; } .chip { flex: none; padding: 5px 11px; }
   .right { border-width: 1px 0 0; border-radius: 0; overflow: visible; min-height: 55svh; }
   .tabs { padding: 0 18px; } .panel-body { overflow: visible; padding: 14px 18px 40px; }
-  .line { gap: 6px; } .line button { padding: 5px 10px; }
+  .strip button { padding: 6px 10px; } .panel-body .block { margin-left: -6px; margin-right: -6px; }
   .move-head i { margin-left: 0; }
   .study button { grid-template-columns: 78px 1fr auto; }
   .home { padding: 34px 18px 50px; } .home h1 { font-size: 32px; }

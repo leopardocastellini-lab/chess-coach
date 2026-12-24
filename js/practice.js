@@ -1,6 +1,7 @@
 // The practice screens: your own mistakes, a short lesson for each skill, and puzzles at your level.
 import { Chess } from '../vendor/chess.js';
-import { h, svg } from './dom.js';
+import { h } from './dom.js';
+import { block, part, why, strip } from './blocks.js';
 import { Board } from './board.js';
 import { plainMove } from './pgn.js';
 import { Aborted } from './engine.js';
@@ -10,7 +11,6 @@ import { playLine } from './rules.js';
 import { SKILLS, skillById } from './skills.js';
 import { deck, levels, nextPuzzle, gradePuzzle, dayOf, addDays } from './deck.js';
 
-const glyph = (kind) => svg('svg', { viewBox: '0 0 22 12', class: `glyph ${kind}`, 'aria-hidden': 'true' }, svg('path', { d: 'M1 4.4h11V.8L21 6l-9 5.2V7.6H1z' }));
 const SIDE = { w: 'White', b: 'Black' };
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export function dayWords(day, today = dayOf()) {
@@ -65,7 +65,8 @@ export function createPractice(app, { getEngine, onHome }) {
   }
   const say = (...kids) => { ui.panel.replaceChildren(...kids.flat().filter(Boolean)); };
   const button = (kind, text, onclick) => h(`button.${kind}`, { type: 'button', onclick }, text);
-  const reasons = (list2) => (list2.length > 1 ? h('ul', list2.map((r) => h('li', r.text))) : h('p', list2[0].text));
+  const reasons = (list2) => why(list2.map((r) => r.text));
+  const named = (m, words) => h('div.move-head', h('b', m.san), h('span', words));
   const failed = (e) => { if (!(e instanceof Aborted)) { console.error(e); say(h('h2', 'Something went wrong'), h('p', 'The chess engine stopped working. Close the app and open it again.')); } };
 
   // ---------------------------------------------------------------- lesson
@@ -76,9 +77,9 @@ export function createPractice(app, { getEngine, onHome }) {
     const side = s.example.fen.split(' ')[1];
     board.locked = true; board.show({ fen: s.example.fen, side, arrows: s.example.arrows, marks: s.example.marks });
     ui.below.replaceChildren(h('span', `Example: ${SIDE[side]} to move`));
-    say(h('div.heading', h('h2', s.name), h('p.standing', s.ask)), h('ul.ideas', s.ideas.map((t) => h('li', t))),
-      h('section.group', h('h3', 'On the board'), h('p', s.example.text)),
-      h('section.group', h('h3', 'Puzzles'), h('p', s.puzzles), h('div.choices', button('primary', st.n ? `Continue at level ${st.level}` : 'Start the puzzles', () => puzzle(id)))));
+    say(h('div.heading', h('h2', s.name), h('p.standing', s.ask)), block('best', 'What to remember', {}, s.ideas.map((t) => part(null, h('p', t)))),
+      block('none', 'On the board', {}, part(null, h('p', s.example.text))),
+      block('alt', 'Puzzles', {}, part(null, h('p', s.puzzles), h('div.choices', button('primary', st.n ? `Continue at level ${st.level}` : 'Start the puzzles', () => puzzle(id))))));
   }
 
   // ---------------------------------------------------------------- puzzles
@@ -125,7 +126,7 @@ export function createPractice(app, { getEngine, onHome }) {
       const fine = ['best', 'good'].includes(r.label);
       if (!fine) v.missed = true;
       board.locked = false; show({ arrows: r.reply && !fine ? [{ ...m, kind: 'played' }, { ...r.reply.move, kind: 'reply' }] : [{ ...m, kind: 'played' }] });
-      say(h('div.heading', h('h2', fine ? `${m.san} is good too` : `Not ${m.san}`)), h('p', fine ? "But there's an even better move here. This doesn't count as a miss." : r.text || reasonsText(r)),
+      say(h('div.heading', h('h2', fine ? `${m.san} is good too` : `Not ${m.san}`)), block(fine ? 'alt' : 'trap', fine ? 'Almost' : 'Why not', {}, part(null, h('p', fine ? "But there's an even better move here. This doesn't count as a miss." : r.text || reasonsText(r)))),
         h('p.soft', 'The board is back where it was. Try another move.'), h('div.choices', button('plain', 'Give me a hint', hint), button('plain', 'Show the answer', giveUp)));
     } catch (e) { failed(e); }
   }
@@ -135,11 +136,10 @@ export function createPractice(app, { getEngine, onHome }) {
     const v = view, s = skillById(v.id); v.done = true; board.locked = true;
     const st = gradePuzzle(levels.get(v.id), v.p, ok, { hinted: v.hinted, repeat: v.repeat }); levels.save(v.id, st);
     const mine = v.line.slice(1), mate = mine.at(-1).san.endsWith('#');
-    const why = explainMove({ fen: mine[0].before, pv: mine.map((m) => m.uci), score: mate ? { mate: Math.ceil(mine.length / 2) } : { cp: 300 }, you: v.you, prev: v.line[0], complete: true });
+    const told = explainMove({ fen: mine[0].before, pv: mine.map((m) => m.uci), score: mate ? { mate: Math.ceil(mine.length / 2) } : { cp: 300 }, you: v.you, prev: v.line[0], complete: true });
     const jump = (i) => { v.at = i; show(); draw(); };
     const draw = () => say(h('div.heading', h('h2', ok ? (v.hinted ? 'Solved with a hint' : 'Solved') : found ? 'You got there' : 'The answer'), h('p.standing', ok || v.repeat || st.level === v.before ? (st.level === v.before ? `${s.name}: level ${st.level}` : `${s.name}: level ${v.before} → ${st.level}`) : `${s.name}: level ${v.before} → ${st.level}. This puzzle comes back in two days.`)),
-      h('section.group', h('h3', glyph('best'), mine[0].san, h('span.soft', why.words)), reasons(why.reasons)),
-      h('div.line', h('span', 'Step through'), v.line.map((m, i) => h('button', { type: 'button', 'aria-current': v.at === i + 1 ? 'true' : null, onclick: () => jump(i + 1) }, m.san))),
+      block('best', 'The solution', {}, part(null, named(mine[0], told.words), reasons(told.reasons), strip('Step through', ...v.line.map((m, i) => h('button', { type: 'button', 'aria-current': v.at === i + 1 ? 'true' : null, onclick: () => jump(i + 1) }, m.san))))),
       h('div.choices', button('primary', 'Next puzzle', () => puzzle(v.id)), button('plain', 'Read the lesson', () => lesson(v.id))));
     draw();
   }
@@ -169,7 +169,7 @@ export function createPractice(app, { getEngine, onHome }) {
         v.busy = false; board.locked = false;
         if (['best', 'good'].includes(r.label)) return reveal(r);
         v.missed = true; home({ arrows: r.reply ? [{ ...m, kind: 'played' }, { ...r.reply.move, kind: 'reply' }] : [{ ...m, kind: 'played' }] });
-        say(h('div.heading', h('h2', m.uci === c.uci ? `${m.san} again` : `Not ${m.san}`), h(`span.verdict.${r.label}`, LABELS[r.label])), h('p', r.text || reasonsText(r)), h('p.soft', 'Try another move.'), h('div.choices', button('plain', 'Show the answer', () => reveal(null))));
+        say(h('div.heading', h('h2', m.uci === c.uci ? `${m.san} again` : `Not ${m.san}`)), block('trap', 'Why not', { tag: h(`span.verdict.${r.label}`, LABELS[r.label]) }, part(null, h('p', r.text || reasonsText(r)))), h('p.soft', 'Try another move.'), h('div.choices', button('plain', 'Show the answer', () => reveal(null))));
       } catch (e) { failed(e); }
     }
     async function reveal(found) {
@@ -179,9 +179,8 @@ export function createPractice(app, { getEngine, onHome }) {
       const best = v.base.best;
       home({ arrows: [{ ...best.move, kind: 'best' }, ...(found && !found.listed ? [{ ...found.move, kind: 'alt' }] : [])] });
       say(h('div.heading', h('h2', found ? `${found.move.san}: ${LABELS[found.label].toLowerCase()}` : 'The answer'), h('p.standing', !after ? '' : after.learned ? 'You know this one now. It stays in your list as learned.' : `This one comes back ${dayWords(after.due)}.`)),
-        found && found.label !== 'best' ? h('section.group', h('h3', glyph('alt'), found.move.san), reasons(found.reasons)) : null,
-        h('section.group', h('h3', glyph('best'), found?.label === 'best' ? `Why ${best.move.san}` : `Best: ${best.move.san}`), h('p.soft', best.words), reasons(best.reasons)),
-        h('div.line', h('span', 'Play it out'), best.line.slice(0, 8).map((m) => h('button', { type: 'button', onclick: () => board.show({ fen: m.after, side: c.you, last: m }) }, m.san)), h('button', { type: 'button', onclick: () => home({ arrows: [{ ...best.move, kind: 'best' }] }) }, 'Back')),
+        found && found.label !== 'best' ? block('alt', 'Your move', {}, part(null, named(found.move, found.words), reasons(found.reasons))) : null,
+        block('best', found?.label === 'best' ? 'Your move, and the best one' : 'Best move', {}, part(null, named(best.move, best.words), reasons(best.reasons), strip('What could follow', ...best.line.slice(0, 8).map((m) => h('button', { type: 'button', onclick: () => board.show({ fen: m.after, side: c.you, last: m }) }, m.san)), h('button', { type: 'button', onclick: () => home({ arrows: [{ ...best.move, kind: 'best' }] }) }, 'Back')))),
         h('div.choices', button('primary', queue.length > 1 ? 'Next' : 'Finish', () => card(queue.slice(1), total, tally)), button('plain', 'Stop practising this one', () => { deck.remove(c.id); card(queue.slice(1), total, tally); })));
     }
   }

@@ -1,4 +1,4 @@
-// Remembers your name, recent games and games kept for later, in this browser only.
+// Remembers your name and recent games, in this browser only.
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or off: the app still works */ } };
 

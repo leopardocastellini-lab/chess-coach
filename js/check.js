@@ -34,12 +34,13 @@ function readBoard(data) {
   });
 }
 
-export async function checkPicture(app, file, { onDone, onCancel }) {
+/** onUnread: called instead of onCancel when the picture has no readable board, so another one can be chosen. */
+export async function checkPicture(app, file, { onDone, onCancel, onUnread = onCancel }) {
   app.replaceChildren(h('main.check', h('h1', 'Reading the board…'), h('p.thinking', 'This takes a second or two.')));
   let pic, scan;
-  try { pic = await pixels(file); } catch { return onCancel("I couldn't open that picture. A normal screenshot works best."); }
+  try { pic = await pixels(file); } catch { return onUnread("I couldn't open that picture."); }
   try { scan = await readBoard(pic.data); } catch (e) { console.error(e); return onCancel("The screenshot reader didn't start. Check your internet connection and try again."); }
-  if (!scan) return onCancel("I couldn't find a chess board in that picture. Take a screenshot with the whole board in view.");
+  if (!scan) return onUnread("I couldn't find a chess board in that picture.");
 
   // Turn the picture's rows into squares: cells[0] is a8, whichever way round the picture was
   const { x0, y0, x1, y1 } = scan.corners;
@@ -48,7 +49,7 @@ export async function checkPicture(app, file, { onDone, onCancel }) {
   const flat = [...scan.rows.join('')];
   const st = {
     below: scan.whiteBelow ? 'w' : 'b', shown: flat, sure: scan.sure, // in picture order
-    turn: null, why: '', you: null, answer: null, castle: true, brush: null, fixing: !scan.reliable, compare: false,
+    turn: null, why: '', you: null, castle: true, brush: null, fixing: !scan.reliable, compare: false,
   };
   st.you = st.below;
 
@@ -88,7 +89,7 @@ export async function checkPicture(app, file, { onDone, onCancel }) {
 
   function draw() {
     const wrong = problem(), doubt = st.sure.some((s) => s < 0.7);
-    const ready = !wrong && st.turn && st.answer;
+    const ready = !wrong && st.turn;
     const board = h('div.edit-board', ...st.shown.map((c, i) => h(`button.${((i >> 3) + (i & 7)) % 2 ? 'dark' : 'light'}${st.sure[i] < 0.7 ? '.doubt' : ''}`, {
       type: 'button', style: c === '.' ? '' : `background-image:${image(c)}`, tabIndex: st.fixing ? 0 : -1,
       'aria-label': `${squareName(i)}: ${c === '.' ? 'empty' : `${SIDE[colourOf(c)].toLowerCase()} ${NAME[c.toLowerCase()]}`}`,
@@ -107,12 +108,12 @@ export async function checkPicture(app, file, { onDone, onCancel }) {
       h('div.check-form',
         h('h2', 'Whose turn is it?'), choice('Whose turn is it?', [['w', 'White'], ['b', 'Black']], st.turn, (v) => { st.turn = v; st.touched = true; st.why = ''; }), st.why ? h('p.why', st.why) : null,
         h('h2', 'You play'), choice('You play', [['w', 'White'], ['b', 'Black']], st.you, (v) => { st.you = v; }),
-        h('h2', 'This game is'), choice('This game is', [['over', 'Finished'], ['bot', 'Against a bot'], ['playing', 'Still going']], st.answer, (v) => { st.answer = v; }),
-        st.answer === 'playing' ? h('p.why', "Chess.com doesn't allow engine help in a game against a person until it ends. I'll keep this position and explain it afterwards.") : null,
         castling() ? h('label.tick', h('input', { type: 'checkbox', checked: st.castle, onchange: (e) => { st.castle = e.target.checked; draw(); } }), 'Castling is still possible') : null,
         wrong ? h('p.problem', { role: 'alert' }, wrong) : null,
-        h('button.primary.go', { type: 'button', disabled: !ready, onclick: () => onDone({ fen: fen(st.turn), you: st.you, answer: st.answer, again: draw }) }, st.answer === 'playing' ? 'Keep it for later' : 'Explain this position'),
-        !ready && !wrong ? h('p.why', !st.turn ? "Tell me whose turn it is, because a screenshot doesn't always show it." : 'Tell me whether this game is over.') : null))));
+        h('button.primary.go', { type: 'button', disabled: !ready, onclick: () => finish() }, 'Explain this position'),
+        !ready && !wrong ? h('p.why', "Tell me whose turn it is, because this screenshot doesn't show it.") : null))));
   }
-  draw();
+  const finish = () => onDone({ fen: fen(st.turn), you: st.you, again: draw });
+  // Read with confidence and the turn is clear: go straight on. "Fix the position" stays available there.
+  if (scan.reliable && st.turn && !problem()) finish(); else draw();
 }

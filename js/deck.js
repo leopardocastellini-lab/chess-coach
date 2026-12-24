@@ -72,6 +72,10 @@ export function gradePuzzle(st, puzzle, ok, { hinted = false, repeat = false, to
   }
   return next;
 }
-export const settings = { get guess() { return read('coach.guess', true); }, set guess(v) { write('coach.guess', v); } };
+export const settings = {
+  get guess() { return read('coach.guess', true); }, set guess(v) { write('coach.guess', v); },
+  get shortcut() { return read('coach.shortcut', false); }, set shortcut(v) { write('coach.shortcut', v); }, // the iPhone shortcut has been used
+  get lastShot() { return read('coach.lastShot', null); }, set lastShot(v) { write('coach.lastShot', v); },
+};
 /** Asks the browser not to clear this data when space runs low. */
 export const keepSafe = () => { try { navigator.storage?.persist?.(); } catch { /* not offered here */ } };
