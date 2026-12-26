@@ -1,6 +1,6 @@
 # Chess Coach
 
-Learn from your finished chess games. For every position it shows what your opponent threatens, the best move and why, other good moves, and tempting moves that don't work. It works from your chess.com games, a PGN file or a screenshot of a board, and you can play the computer with the coach beside you. Everything runs on your own device; games and screenshots are not sent anywhere. The only thing it asks the internet for is your list of finished games, from chess.com, by your name there.
+Learn from your finished chess games. For every position it shows what your opponent threatens, the best move and why, other good moves, and tempting moves that don't work. It works from your chess.com games, a PGN file or a screenshot of a board, and you can play the computer with the coach beside you. Everything runs on your own device; games and screenshots are not sent anywhere. It asks the internet for two things only: your list of finished games, from chess.com, by your name there; and, if you switch it on, an explanation from Claude.
 
 **On a phone:** https://leopardocastellini-lab.github.io/chess-coach/
 
@@ -12,6 +12,13 @@ Eight levels, from one that keeps leaving pieces undefended to one that almost n
 - After your move, the coach checks it. If it costs you something it can name, it stops you before the computer answers, and you can take it back. Moves you take back go into Practice.
 - After the computer's move, it says when something is threatened, when you can win something, or when there is a checkmate, and lets you look for it. Hints come in two steps: which piece, then the move and why.
 - The game is kept when you close the app. At the end, **Study this game** opens it like any other finished game.
+
+## Explanations by Claude (optional)
+Off until you set it up on the start screen, with your own API key from the [Claude Console](https://platform.claude.com/). A button in the coach then asks Claude to explain how everything in a position fits together. It costs about 2 cents each, paid to Anthropic, or 1 with the cheaper model. Finished explanations are kept, and there is a monthly limit in the app.
+- **It works from facts only.** Claude gets a sheet with what the engine and the board already prove: every piece with its attackers and defenders, the threat, the good and bad moves and their lines. Afterwards, the pieces, moves, attacks and checkmates it names are compared with the board. An answer that doesn't fit is asked for once more, then dropped. The wording around the facts isn't checked.
+- **What is sent:** the position and the findings. No names, no screenshots.
+- **The key** stays in the browser of that device and goes only to Anthropic. Anyone who gets into the device could read it, so keep little credit on the account, with auto-reload off.
+- **Without a key,** you can copy the same sheet and paste it into the Claude app.
 
 ## Learning from it
 - **Checkmates:** when you can force checkmate in six moves or fewer, you can play it out on the board while the computer defends.
@@ -60,6 +67,7 @@ Needs [Node.js](https://nodejs.org) and Edge or Chrome.
 | `js/main.js`, `js/board.js`, `js/blocks.js` | The main screen, the board, and the blocks the text is made of |
 | `js/chesscom.js`, `js/imports.js` | Gets your finished games from chess.com, and shows them |
 | `js/opponent.js`, `js/play.js` | The computer's eight levels, and the game with the coach |
+| `js/ai.js`, `js/ai-call.js`, `js/ai-screen.js` | The fact sheet for Claude and the check of its answer; the request and its cost; the settings |
 | `js/practice.js`, `js/deck.js`, `js/skills.js` | Practice screens; when things come back and puzzle levels; lessons and sorting mistakes by skill |
 | `data/puzzles.json`, `tools/puzzles.py` | The puzzles, and how they were picked |
 | `sw.js`, `tools/stamp.js` | The offline copy on phones, and its version number |
@@ -77,4 +85,4 @@ The computer's weakness is made in `opponent.js`: Stockfish's own easiest settin
 - "With best play" lines come from a few seconds of search by the small Stockfish. That is far stronger than a person, but not perfect.
 
 ## Credits and licences
-[Stockfish.js 19](https://github.com/nmrugg/stockfish.js) (GPL-3.0), [chess.js](https://github.com/jhlywa/chess.js) (BSD-2-Clause), [fenshot 0.1.6](https://github.com/scoriiu/fenshot) for reading boards (MIT, with parts from tensorflow_chessbot, MIT), puzzles from the [Lichess database](https://database.lichess.org/#puzzles) (CC0), and the *cburnett* piece set by Colin M.L. Burnett (GPLv2+), from [Lichess](https://github.com/lichess-org/lila). Because it includes Stockfish, the app as a whole is GPL-3.0 (see `LICENSE`). Stockfish's source is at the link above, version 19.0.1.
+[Stockfish.js 19](https://github.com/nmrugg/stockfish.js) (GPL-3.0), [chess.js](https://github.com/jhlywa/chess.js) (BSD-2-Clause), [fenshot 0.1.6](https://github.com/scoriiu/fenshot) for reading boards (MIT, with parts from tensorflow_chessbot, MIT), puzzles from the [Lichess database](https://database.lichess.org/#puzzles) (CC0), and the *cburnett* piece set by Colin M.L. Burnett (GPLv2+), from [Lichess](https://github.com/lichess-org/lila). The optional explanations use [Anthropic's TypeScript library](https://github.com/anthropics/anthropic-sdk-typescript) 1.25.0 (Apache-2.0), packed into `vendor/anthropic/anthropic.js`. Because it includes Stockfish, the app as a whole is GPL-3.0 (see `LICENSE`). Stockfish's source is at the link above, version 19.0.1.

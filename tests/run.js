@@ -16,6 +16,9 @@ import { SKILLS, skillFor } from '../js/skills.js';
 import { playerName, toGame, gameFeed } from '../js/chesscom.js';
 import { LEVELS, choose, computerMove } from '../js/opponent.js';
 import { ending, gameText } from '../js/play.js';
+import { facts, checkAnswer, asText } from '../js/ai.js';
+import { explainWithAi, testKey, cost } from '../js/ai-call.js';
+import { claude } from '../js/deck.js';
 
 let ok = 0, failed = 0;
 const test = async (name, fn) => { try { await fn(); ok++; } catch (e) { failed++; console.log(`FAIL  ${name}\n      ${e.message.split('\n').slice(0, 6).join('\n      ')}`); } };
@@ -223,6 +226,36 @@ await Promise.all([
   test('engine: stalemating while winning is called a mistake and says why', async () => {
     const fen = '7k/8/8/6Q1/8/8/8/K7 w - - 0 1', base = await analysePosition(engines[2], { fen, you: 'w', traps: false, pace: 0.5, lines: 3 });
     const v = await reviewMove(engines[2], base, 'g5g6'); assert.ok(['blunder', 'mistake'].includes(v.label), v.label); assert.match(v.text, /stalemate/i);
+  }),
+  test('explanations by Claude: held to the board, paid for once, and every kind of trouble is named', async () => {
+    const res = await analysePosition(engines[1], { fen: '3b1k1r/p1p3qp/4Bp2/3N4/4Q1n1/5N2/PPP2PPP/R1B1K2R w KQ - 6 17', you: 'w', played: 'e6d7' }), { sheet, known } = facts(res);
+    assert.match(sheet, /knight on g4: attacked by the .*bishop on e6/); assert.match(sheet, /PLAYED IN THE GAME by the player\. Verdict: mistake: Bd7/); assert.doesNotMatch(sheet, /undefined|null|NaN/); assert.match(asText(res), /FACT SHEET/);
+    const right = { happening: 'Their knight on g4 is attacked by your queen on e4 and your bishop on e6, and only their queen on g7 defends it.', best: `${res.best.move.san} keeps the pressure on the knight on g4.`, mistake: 'Bd7 puts your bishop on d7, where nothing defends it. They answer Qxd7.', lesson: 'Before you let go of a piece, ask who can take it.' };
+    assert.deepEqual(checkAnswer(right, known), []);
+    const bad = (change, words) => { const w = checkAnswer({ ...right, ...change }, known); assert.ok(w.some((x) => words.test(x)), `${JSON.stringify(change)} → ${w.join(' | ') || 'nothing found'}`); };
+    bad({ happening: 'Your knight on f6 is strong.' }, /no your knight on f6/); bad({ happening: 'Their queen on e4 is strong.' }, /no their queen on e4/); bad({ happening: 'The f3-bishop is strong.' }, /no bishop on f3/);
+    bad({ best: 'You can also play Qxa7 and win.' }, /Qxa7 is not a move/); bad({ best: 'It forces checkmate.' }, /no checkmate/); bad({ best: 'There is mate in three.' }, /no checkmate in three/); bad({ best: 'After h4 you are winning.' }, /h4 is not a move/);
+    bad({ happening: 'Your knight on d5 attacks their queen on g7.' }, /knight on d5 does not attack or defend g7/); bad({ happening: 'Their queen on g7 is attacked by your knight on d5.' }, /does not attack or defend g7/);
+    bad({ happening: 'Your bishop on e6 is undefended.' }, /bishop on e6 is defended/); bad({ happening: 'Nothing defends your knight on d5.' }, /knight on d5 is defended/); bad({ mistake: null }, /"mistake" is empty/); bad({ lesson: '' }, /missing/); bad({ best: 'On the sheet it wins.' }, /do not mention it/);
+    assert.deepEqual(checkAnswer({ ...right, happening: 'They are thinking about taking on d4.' }, known), []);
+
+    // A pretend Claude: what the app sends, and what it does with each reply
+    const sent = []; const say = (answer, extra = {}) => ({ status: 200, body: { id: 'm', type: 'message', role: 'assistant', model: 'claude-opus-5-6', content: [{ type: 'text', text: JSON.stringify(answer) }], stop_reason: 'end_turn', usage: { input_tokens: 2000, output_tokens: 500 }, ...extra } });
+    const oops = (status, type) => ({ status, body: { type: 'error', error: { type, message: 'words from Claude' } } });
+    const fake = (...replies) => ({ maxRetries: 0, fetch: async (url, o) => { sent.push({ url: String(url), headers: new Headers(o.headers), body: o.body ? JSON.parse(o.body) : null }); const r = replies.shift(); if (!r) throw new TypeError('no internet'); return new Response(JSON.stringify(r.body), { status: r.status, headers: { 'content-type': 'application/json' } }); } });
+    const wrong = { ...right, happening: 'Your knight on f6 is strong.' }, kind = (k) => (e) => { assert.equal(e.kind, k); return true; };
+    claude.key = 'sk-ant-test-0000000000000000000000'; claude.limit = 2;
+    await assert.rejects(explainWithAi(res, fake(oops(401, 'authentication_error'))), kind('key')); await assert.rejects(explainWithAi(res, fake(oops(402, 'billing_error'))), kind('credit')); await assert.rejects(explainWithAi(res, fake(oops(529, 'overloaded_error'))), kind('busy')); await assert.rejects(explainWithAi(res, fake()), kind('offline'));
+    await assert.rejects(explainWithAi(res, fake(oops(400, 'invalid_request_error'), oops(400, 'invalid_request_error'))), (e) => e.kind === 'odd' && /words from Claude/.test(e.detail)); assert.equal(claude.used().n, 0);
+    await assert.rejects(explainWithAi(res, fake(say(right, { stop_reason: 'refusal', content: [] }))), kind('refused')); await assert.rejects(explainWithAi(res, fake(say(right, { stop_reason: 'schema_enforcement_failed' }))), kind('unclear'));
+    await assert.rejects(explainWithAi(res, fake(say(wrong), say(wrong))), kind('wrong')); assert.equal(claude.note(`w ${res.fen} e6d7`), null);
+    sent.length = 0; const kept = { ...right, about: res.best.move.san }; assert.deepEqual(await explainWithAi(res, fake(say(wrong), say(right))), kept); assert.equal(sent.length, 2); assert.match(sent[1].body.messages[0].content, /no your knight on f6/);
+    const [{ url, headers, body }] = sent; assert.equal(url, 'https://api.anthropic.com/v1/messages'); assert.equal(headers.get('anthropic-dangerous-direct-browser-access'), 'true'); assert.equal(body.model, 'claude-opus-5-6'); assert.equal(body.output_config.format.type, 'json_schema'); assert.equal(body.fallbacks, 'default'); assert.doesNotMatch(JSON.stringify(body), /sk-ant/);
+    sent.length = 0; assert.deepEqual(await explainWithAi(res, fake()), kept); assert.equal(sent.length, 0); // kept: not paid for twice
+    assert.ok(Math.abs(claude.used().usd - 6 * 0.018) < 1e-9, String(claude.used().usd)); assert.equal(claude.used().n, 6); assert.equal(claude.used('2099-01-01').n, 0);
+    assert.equal(cost({ model: 'x', usage: { iterations: [{ model: 'claude-opus-5-6', input_tokens: 1e6 }, { model: 'claude-opus-4-8', output_tokens: 1e6 }] } }), 29);
+    claude.limit = 0.1; await assert.rejects(explainWithAi({ ...res, played: null }, fake(say(right))), kind('limit'));
+    sent.length = 0; await testKey(fake({ status: 200, body: { id: 'claude-opus-5-6', type: 'model' } })); assert.match(sent[0].url, /\/v1\/models\/claude-opus-5-6$/); await assert.rejects(testKey(fake(oops(401, 'authentication_error'))), kind('key')); claude.key = null;
   }),
   test('engine: a wrong puzzle move gets a reason', async () => {
     const v = await judgeAttempt(engines[4], { fen: '4k3/pp3ppp/8/3n4/8/5B2/PP3PPP/4K3 w - - 0 1', you: 'w', uci: 'e1e2', solution: ['f3d5'] });

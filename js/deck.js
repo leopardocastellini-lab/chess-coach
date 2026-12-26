@@ -86,5 +86,15 @@ export const playing = {
   get next() { return read('coach.playNext', null); }, set next(v) { write('coach.playNext', v); },
   get record() { return read('coach.playRecord', {}); }, set record(v) { write('coach.playRecord', v); },
 };
+/** Explanations by Claude: your key, your choices, what was spent this month, and the answers so far. */
+export const claude = {
+  get key() { return read('coach.claudeKey', null); }, set key(v) { write('coach.claudeKey', v); },
+  get model() { return read('coach.claudeModel', 'best'); }, set model(v) { write('coach.claudeModel', v); },
+  get limit() { return read('coach.claudeLimit', 2); }, set limit(v) { write('coach.claudeLimit', v); },
+  used(today = dayOf()) { const u = read('coach.claudeSpent', null); return u?.month === today.slice(0, 7) ? u : { month: today.slice(0, 7), n: 0, usd: 0 }; },
+  spend(usd, today = dayOf()) { const u = this.used(today); write('coach.claudeSpent', { ...u, n: u.n + 1, usd: u.usd + usd }); },
+  note(id) { return read('coach.claudeNotes', []).find((n) => n.id === id)?.answer || null; },
+  keepNote(id, answer) { write('coach.claudeNotes', [...read('coach.claudeNotes', []).filter((n) => n.id !== id), { id, answer }].slice(-100)); },
+};
 /** Asks the browser not to clear this data when space runs low. */
 export const keepSafe = () => { try { navigator.storage?.persist?.(); } catch { /* not offered here */ } };

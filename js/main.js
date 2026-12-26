@@ -9,7 +9,10 @@ import { NAME, other, playLine } from './rules.js';
 import { games, names, gameKey } from './store.js';
 import { checkPicture } from './check.js';
 import { createPractice } from './practice.js';
-import { deck, settings, playing, keepSafe } from './deck.js';
+import { deck, settings, playing, claude, keepSafe } from './deck.js';
+import { asText } from './ai.js';
+import { explainWithAi, aiKey, troubleWords } from './ai-call.js';
+import { aiScreen } from './ai-screen.js';
 import { skillFor, skillById } from './skills.js';
 import { block, part, why, strip } from './blocks.js';
 import { createPlay } from './play.js';
@@ -331,6 +334,7 @@ function coachView() {
   const found = S.opened.get(fen); if (found && !S.branch) out.push(foundCard(found));
   if (!r) return [...out, thinking()];
   if (r.over) return out;
+  out.push(aiBlock(r));
 
   // 1. The danger
   const loose = looseParts(r, yourTurn);
@@ -351,7 +355,7 @@ function coachView() {
   if (r.played) out.push(playedCard(r.played, yourTurn));
   if (!r.done) out.push(thinking());
   else if (r.traps?.length) out.push(block('trap', yourTurn ? 'Tempting, but bad' : 'Tempting for them, but bad', {}, r.traps.map((t) => moveBody('trap', t))));
-  if (r.done) out.push(saveButton(r));
+  if (r.done) out.push(saveButton(r), aiOffer(r));
   return out;
 }
 
@@ -555,6 +559,35 @@ function duelView() {
   return out;
 }
 
+// ---------------------------------------------------------------- explanations by Claude (optional)
+const asked = new Map(); // position → 'busy' or the trouble it ran into; finished answers are kept by claude.note
+async function askClaude(r) {
+  const key = aiKey(r); if (asked.get(key) === 'busy') return;
+  asked.set(key, 'busy'); drawPanel();
+  try { await explainWithAi(r); asked.delete(key); } catch (e) { asked.set(key, e); if (!e.kind) console.error(e); }
+  if (S.game && S.look && aiKey(S.look) === key) drawPanel(); // you may have moved on; the answer is kept
+}
+/** Once it's set up: a block at the top that puts everything together in plain words. */
+function aiBlock(r) {
+  if (!r.done) return null;
+  const answer = claude.note(aiKey(r)), state = asked.get(aiKey(r));
+  if (answer) return block('ai', 'In plain words', {}, part('What is going on', h('p', answer.happening)), part(`Why ${answer.about}`, h('p', answer.best)),
+    answer.mistake ? part(`What went wrong with ${r.played?.move.san || 'the move played'}`, h('p', answer.mistake)) : null, part('For your next games', h('p', answer.lesson)), part(null, h('p.soft.fine', 'Written by Claude, an AI. Its moves and pieces were checked against the board.')));
+  if (!claude.key) return null;
+  if (state === 'busy') return block('ai', 'In plain words', {}, part(null, h('p.thinking', 'Claude is writing. This takes about 10 seconds…')));
+  return block('ai', 'In plain words', {}, part(null, state ? h('p', troubleWords(state)) : null, h('div.choices', state?.kind === 'limit' ? null : h('button.plain.small', { type: 'button', onclick: () => askClaude(r) }, state ? 'Try again' : 'Explain how it fits together'),
+    ['limit', 'key', 'rights', 'credit', 'odd'].includes(state?.kind) ? h('button.plain.small', { type: 'button', onclick: openClaude }, 'Settings') : null)));
+}
+/** Before that: one quiet button at the end, with a free way to try it. */
+function aiOffer(r) {
+  if (claude.key || claude.note(aiKey(r))) return null;
+  if (S.offer !== r.fen) return h('p.after', h('button.link', { type: 'button', onclick: () => { S.offer = r.fen; drawPanel(); } }, 'Have Claude explain this in plain words'));
+  const said = h('p.soft', { role: 'status' });
+  return block('ai', 'Have Claude explain it', {}, part('By itself, about 2 cents each', h('p', 'Set it up once, and a button here writes the explanation and checks it against the board.'), h('div.choices', h('button.plain.small', { type: 'button', onclick: openClaude }, 'Set it up'))),
+    part('By hand, free', h('p', 'Copy this position and the findings, then paste them into the Claude app. That answer is not checked.'), h('div.choices', h('button.plain.small', { type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(asText(r)); said.textContent = 'Copied. Paste it into a new chat with Claude.'; } catch { said.textContent = "I couldn't copy it on this device."; } } }, 'Copy for the Claude app')), said));
+}
+const openClaude = () => { stopWork(); S.game = null; aiScreen(app, { onBack: () => home() }); };
+
 /** Keeps any position for practice, not only the moves the app picked. */
 function saveButton(r) {
   if (!r.yourTurn || S.branch) return null;
@@ -581,7 +614,8 @@ function home(problem = null, news = null, extra = null) {
     IOS && !settings.shortcut ? h('p.tip', h('b', 'Want it to use your last screenshot by itself? '), h('button.link', { type: 'button', onclick: shortcutHelp }, 'Set it up once')) : '',
     IOS && !navigator.standalone && !settings.shortcut ? h('p.tip', h('b', 'Keep it on your iPhone: '), 'tap the Share button in Safari, then "Add to Home Screen". It opens like an app and works without internet.') : '',
     h('div.cards', playCard(), practiceCard()), imports.section(), listOf('Opened before', all) || '',
-    h('div.paste', paste, h('button.plain', { type: 'button', onclick: () => paste.value.trim() && openText(paste.value) }, 'Open pasted game'))));
+    h('div.paste', paste, h('button.plain', { type: 'button', onclick: () => paste.value.trim() && openText(paste.value) }, 'Open pasted game')),
+    h('p.tip', h('b', 'Explanations by Claude: '), claude.key ? `on, about $${claude.used().usd.toFixed(2)} this month. ` : 'an AI can explain positions in plain words. Optional, about 2 cents each. ', h('button.link', { type: 'button', onclick: openClaude }, claude.key ? 'Settings' : 'Set it up'))));
 }
 function playCard() {
   const now = playing.now;
